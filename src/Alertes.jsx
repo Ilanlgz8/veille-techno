@@ -2,6 +2,7 @@
 // Isolé du reste du site : ses propres données (data/alerts.json), son propre état « lu », son propre style.
 //
 // Mise en page pensée pour être légère :
+//   - les axes en grille de tuiles : tout est visible d'un coup, un clic ouvre l'axe
 //   - « À la une » : un grand article à la fois, qu'on fait défiler (balayage, flèches, ou tout seul)
 //   - puis une rangée par axe, qu'on fait glisser sur le côté, avec « Tout voir »
 //   - un axe choisi (ou une recherche) : une liste courte, 10 articles à la fois
@@ -9,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { faviconUrl, gradient, normalize, timeAgo, useStoredState } from './lib.js';
 import { ArrowLeft, ArrowRight, CheckIcon, SearchIcon, CloseIcon } from './Icons.jsx';
+import { Counter } from './ui.jsx';
 import './alertes.css';
 
 const DATA_URL = `${import.meta.env.BASE_URL}data/alerts.json`;
@@ -35,6 +37,26 @@ const AXE_COLORS = {
 /** Ordre d'affichage des axes : la tech d'abord, les centres d'intérêt perso à la fin. Un axe absent de la liste va à la fin. */
 const AXE_ORDER = ['ia', 'developpement-web', 'react', 'nextjs', 'securite-web', 'nouveautes-informatique', 'composants-pc', 'football', 'automobile'];
 const rank = (id) => (AXE_ORDER.includes(id) ? AXE_ORDER.indexOf(id) : AXE_ORDER.length);
+
+/** Icône de chaque axe (traits simples, même style que le reste du site). */
+const AXE_ICONS = {
+  ia: <><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>,
+  'developpement-web': <><path d="m8 7-5 5 5 5" /><path d="m16 7 5 5-5 5" /><path d="m14 4-4 16" /></>,
+  react: <><circle cx="12" cy="12" r="1.6" /><ellipse cx="12" cy="12" rx="10" ry="4" /><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)" /><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)" /></>,
+  nextjs: <><circle cx="12" cy="12" r="9" /><path d="M9 16V8l7 9" /><path d="M15 8v5" /></>,
+  'securite-web': <><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.1 7.5 9.5 4.3-1.4 7.5-4.9 7.5-9.5V6z" /><path d="m9 12 2 2 4-4" /></>,
+  'nouveautes-informatique': <><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2 19h20" /></>,
+  'composants-pc': <><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" /></>,
+  football: <><circle cx="12" cy="12" r="9" /><path d="m12 7 4 3-1.5 4.5h-5L8 10z" /><path d="M12 3v4M21 10.5l-5-.5M18 19l-3.5-4.5M6 19l3.5-4.5M3 10.5l5-.5" /></>,
+  automobile: <><path d="M5 16V11l2-5h10l2 5v5" /><path d="M3 16h18v3H3z" /><circle cx="7.5" cy="16" r="1.5" /><circle cx="16.5" cy="16" r="1.5" /></>,
+};
+function AxeIcon({ id, ...p }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden {...p}>
+      {AXE_ICONS[id] ?? <><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></>}
+    </svg>
+  );
+}
 
 const colorsOf = (axe) => {
   const [from, to] = AXE_COLORS[axe] ?? [ALERTES.from, ALERTES.to];
@@ -136,7 +158,7 @@ export function AlertesPage({ now, onRead }) {
     setAxe(id);
     setQuery('');
     setSearchOpen(false);
-    topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Ordre de lecture (article précédent / suivant dans la vue lecture) = ordre affiché à l'écran
@@ -205,19 +227,19 @@ export function AlertesPage({ now, onRead }) {
 
       {data && items.length > 0 && (
         <>
-          {/* Axes : une seule ligne qui défile */}
-          <nav className="al-axes" aria-label="Axes de veille">
-            <button className={!axe && !q ? 'on' : ''} onClick={() => pick('')} style={tintOf('')}>
-              Tout <small>{unread}</small>
-            </button>
-            {axes.map((a) => (
-              <button key={a.id} className={axe === a.id && !q ? 'on' : ''} onClick={() => pick(axe === a.id ? '' : a.id)} style={tintOf(a.id)}>
-                <i />
-                {a.name}
-                <small>{unreadOf(a.id)}</small>
-              </button>
-            ))}
-          </nav>
+          {/* Navigation : grille des axes, ou en-tête de l'axe ouvert */}
+          {!q && !axe && <AxeGrid axes={axes} unreadOf={unreadOf} onPick={pick} />}
+          {!q && axe && (
+            <AxeHeader
+              axe={axes.find((a) => a.id === axe) ?? { id: axe, name: nameOf[axe] ?? axe }}
+              unread={unreadOf(axe)}
+              total={items.filter((it) => it.axe === axe).length}
+              onBack={() => pick('')}
+              onPrev={() => pick(axes[(axes.findIndex((a) => a.id === axe) - 1 + axes.length) % axes.length].id)}
+              onNext={() => pick(axes[(axes.findIndex((a) => a.id === axe) + 1) % axes.length].id)}
+              onAllRead={() => setReadIds((ids) => [...new Set([...items.filter((it) => it.axe === axe).map((it) => it.id), ...ids])].slice(0, 4000))}
+            />
+          )}
 
           {q ? (
             <ListBlock title={`Résultats pour « ${query.trim()} »`} list={scoped} visible={visible} setVisible={setVisible} card={card} empty="Aucun article ne correspond." />
@@ -227,7 +249,7 @@ export function AlertesPage({ now, onRead }) {
 
               {axe ? (
                 <ListBlock
-                  title={`Tous les articles · ${nameOf[axe] ?? axe}`}
+                  title="Tous les articles"
                   list={scoped.filter((it) => !featuredIds.has(it.id))}
                   visible={visible}
                   setVisible={setVisible}
@@ -246,6 +268,49 @@ export function AlertesPage({ now, onRead }) {
         </>
       )}
     </div>
+  );
+}
+
+// ======================================================================
+// Navigation : grille des axes
+// ======================================================================
+function AxeGrid({ axes, unreadOf, onPick }) {
+  return (
+    <nav className="al-grid-axes" aria-label="Axes de veille">
+      {axes.map((a, k) => {
+        const n = unreadOf(a.id);
+        return (
+          <button key={a.id} className="al-axe-tile" onClick={() => onPick(a.id)} style={{ ...tintOf(a.id), '--d': `${k * 35}ms` }}>
+            <span className="al-axe-icon"><AxeIcon id={a.id} /></span>
+            <span className="al-axe-name">{a.name}</span>
+            <span className={`al-axe-count ${n ? 'has' : ''}`}>{n ? `${n} nouveau${n > 1 ? 'x' : ''}` : 'à jour'}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** En-tête d'un axe ouvert : retour clair, axe voisin, tout marquer comme lu. */
+function AxeHeader({ axe, unread, total, onBack, onPrev, onNext, onAllRead }) {
+  return (
+    <section className="al-axe-head" style={tintOf(axe.id)}>
+      <div className="al-axe-head-top">
+        <button className="al-back" onClick={onBack}><ArrowLeft /> Toutes les alertes</button>
+        <div className="al-axe-switch">
+          <button onClick={onPrev} aria-label="Axe précédent"><ArrowLeft /></button>
+          <button onClick={onNext} aria-label="Axe suivant"><ArrowRight /></button>
+        </div>
+      </div>
+      <div className="al-axe-head-main">
+        <span className="al-axe-icon big"><AxeIcon id={axe.id} /></span>
+        <div>
+          <h2>{axe.name}</h2>
+          <p><b><Counter value={unread} /></b> non lus · {total} articles</p>
+        </div>
+        {unread > 0 && <button className="al-allread" onClick={onAllRead}><CheckIcon /> Tout marquer comme lu</button>}
+      </div>
+    </section>
   );
 }
 

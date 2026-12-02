@@ -28,24 +28,63 @@
 .al-search input::-webkit-search-cancel-button { display: none; }
 .al-search-clear { display: grid; place-items: center; width: 36px; height: 36px; flex: none; color: var(--muted); }
 
-/* ---------- Axes : une seule ligne qui défile ---------- */
-.al-axes {
-  display: flex; gap: 8px; margin: 0 -16px 22px; padding: 2px 16px 6px; overflow-x: auto; scrollbar-width: none;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent);
-          mask: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent);
+/* ---------- Grille des axes ---------- */
+.al-grid-axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 6px 0 30px; }
+.al-axe-tile {
+  position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px; align-items: center;
+  padding: 14px; border-radius: 20px; text-align: left; overflow: hidden; isolation: isolate;
+  background: linear-gradient(160deg, rgba(30, 32, 58, 0.72), rgba(14, 15, 30, 0.85)); border: 1px solid var(--line);
+  animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: var(--d, 0ms);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s, box-shadow 0.35s;
 }
-.al-axes::-webkit-scrollbar { display: none; }
-.al-axes button {
-  display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 8px 14px; border-radius: 999px;
-  background: rgba(14, 15, 30, 0.82); border: 1px solid var(--line);
-  font-size: 13px; font-weight: 700; color: var(--ink-2); white-space: nowrap; transition: all 0.25s;
+.al-axe-tile::before { /* halo aux couleurs de l'axe */
+  content: ''; position: absolute; inset: auto -30% -60% auto; z-index: -1; width: 70%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 45%, transparent), transparent 70%); opacity: 0.55; transition: opacity 0.35s;
 }
-.al-axes button i { width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(135deg, var(--c), var(--c2)); }
-.al-axes button small { font-size: 11.5px; color: var(--muted); }
-.al-axes button:hover { border-color: var(--line-2); color: #fff; }
-.al-axes button.on { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--c), var(--c2)); box-shadow: 0 10px 28px -14px var(--c); }
-.al-axes button.on i { background: #fff; }
-.al-axes button.on small { color: rgba(255, 255, 255, 0.85); }
+.al-axe-tile:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--c) 55%, transparent); box-shadow: 0 22px 44px -28px var(--c); }
+.al-axe-tile:hover::before { opacity: 1; }
+.al-axe-tile:active { transform: scale(0.97); }
+.al-axe-icon {
+  grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: #fff;
+  background: linear-gradient(135deg, var(--c), var(--c2)); box-shadow: 0 10px 22px -10px var(--c);
+}
+.al-axe-icon.big { width: 56px; height: 56px; border-radius: 18px; }
+.al-axe-icon.big svg { width: 26px; height: 26px; }
+.al-axe-name { font-size: 15px; line-height: 1.2; font-weight: 800; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.al-axe-count { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.al-axe-count.has { color: color-mix(in srgb, var(--c2) 75%, white); }
+
+/* ---------- En-tête d'un axe ouvert ---------- */
+.al-axe-head {
+  position: relative; margin: 4px 0 26px; padding: 18px 20px 20px; border-radius: 24px; overflow: hidden; isolation: isolate;
+  background: linear-gradient(160deg, rgba(30, 32, 58, 0.72), rgba(14, 15, 30, 0.86)); border: 1px solid var(--line);
+  animation: rise-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.al-axe-head::before {
+  content: ''; position: absolute; inset: -40% auto auto -10%; z-index: -1; width: 60%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 40%, transparent), transparent 70%);
+}
+.al-axe-head-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+.al-back {
+  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 10px; border-radius: 12px;
+  font-size: 13.5px; font-weight: 700; color: var(--ink-2); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); transition: all 0.2s;
+}
+.al-back:hover { color: #fff; border-color: var(--line-2); background: rgba(255, 255, 255, 0.1); }
+.al-back svg { width: 17px; height: 17px; }
+.al-axe-switch { display: flex; gap: 6px; }
+.al-axe-switch button { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: var(--muted); border: 1px solid var(--line); transition: all 0.2s; }
+.al-axe-switch button:hover { color: #fff; border-color: var(--line-2); }
+.al-axe-head-main { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.al-axe-head-main > div { flex: 1; min-width: 160px; }
+.al-axe-head h2 { margin: 0; font-size: clamp(26px, 3.4vw, 36px); line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; }
+.al-axe-head p { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
+.al-axe-head p b { color: var(--ink); }
+.al-allread {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 13px; font-size: 13px; font-weight: 700; color: #fff;
+  background: linear-gradient(120deg, var(--c), var(--c2)); box-shadow: 0 12px 26px -14px var(--c); transition: transform 0.2s;
+}
+.al-allread:hover { transform: translateY(-1px); }
+.al-allread svg { width: 16px; height: 16px; }
 
 /* ---------- Liens cliquables sur toute la carte ---------- */
 .al-hit { position: absolute; inset: 0; z-index: 2; border-radius: inherit; }
@@ -161,6 +200,14 @@
 /* ---------- Mobile ---------- */
 @media (max-width: 720px) {
   .alertes { padding-top: 14px; }
+  .al-grid-axes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 24px; }
+  .al-axe-tile { grid-template-columns: 1fr; justify-items: center; text-align: center; row-gap: 6px; padding: 12px 6px 11px; border-radius: 18px; }
+  .al-axe-icon { grid-row: auto; width: 40px; height: 40px; border-radius: 13px; }
+  .al-axe-name { font-size: 12.5px; max-width: 100%; hyphens: auto; }
+  .al-axe-tile { align-content: start; }
+  .al-axe-count { font-size: 11px; }
+  .al-axe-head { padding: 14px 14px 16px; }
+  .al-allread { width: 100%; justify-content: center; }
   .al-head { align-items: flex-start; }
   .al-slide { height: min(68vh, 470px); }
   .al-slide-text { padding: 22px 20px 54px; }
@@ -174,6 +221,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .al-row { animation: none; }
+  .al-row, .al-axe-tile, .al-axe-head { animation: none; }
   .al-dots span.run { animation: none; width: 100%; }
 }
