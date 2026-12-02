@@ -78,7 +78,7 @@ export function AlertesPage({ now }) {
       <section className="topic-hero" style={{ '--c': ALERTES.from, '--c2': ALERTES.to, '--glow': ALERTES.glow }}>
         <span className="topic-hero-icon"><BellIcon /></span>
         <p className="kicker">Mon dispositif de veille</p>
-        <h1 className="mega topic-mega">Alertes</h1>
+        <h1 className="mega topic-mega">Mes alertes</h1>
         <p className="lead">Les articles trouvés par tes alertes Google, rangés par axe. Mis à jour automatiquement toutes les 2 h.</p>
         <div className="topic-stats">
           <div><strong><Counter value={items.length} /></strong><span>articles</span></div>

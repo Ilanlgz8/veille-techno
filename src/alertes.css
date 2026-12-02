@@ -2,10 +2,6 @@
    Onglet « Alertes » — styles propres à l'onglet (préfixe .al-)
    ===================================================================== */
 
-/* Onglet de la barre : la cloche seule (le nom s'affiche au survol), pour laisser la place aux autres onglets */
-.nav-tabs [data-tab='alertes'] > span { display: none; }
-.nav-tabs [data-tab='alertes'] { padding-left: 13px; padding-right: 13px; }
-
 /* Axes */
 .al-axes { display: flex; flex-wrap: wrap; gap: 8px; margin: 30px 0 18px; }
 .al-axes button {

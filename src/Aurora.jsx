@@ -95,10 +95,10 @@ export function Nav({ section, go, counts, favList, lang, setLang, openPalette, 
   }, []);
 
   const tabs = [
+    { id: 'alertes', label: 'Mes alertes', icon: <BellIcon />, bg: gradient(ALERTES, 120) },
     { id: 'home', label: 'Pour toi', icon: <TopicIcon name="home" />, bg: gradient(HOME, 120) },
     ...TOPICS.map(([id, t]) => ({ id, label: t.label, icon: <TopicIcon name={t.icon} />, bg: gradient(t, 120) })),
     { id: 'favs', label: 'Favoris', icon: <StarIcon />, count: favList.length, bg: gradient(FAVS, 120) },
-    { id: 'alertes', label: 'Alertes', icon: <BellIcon />, bg: gradient(ALERTES, 120) },
   ];
   const shown = menu ? (mode === 'top' ? 'top' : 'compact') : mode;
 
@@ -106,7 +106,6 @@ export function Nav({ section, go, counts, favList, lang, setLang, openPalette, 
     <header className={`nav ${shown}`} style={{ '--glow': paletteOf(section).glow }} onFocusCapture={() => mode === 'hidden' && setMode('compact')}>
       <button className="logo" onClick={() => go('home')} aria-label="Accueil">
         <span className="logo-mark">V</span>
-        <span className="logo-text">Veille</span>
       </button>
       <SlidingTabs tabs={tabs} active={section} onChange={go} className="nav-tabs" />
       <button className="nav-search" onClick={openPalette} aria-label="Rechercher">
@@ -515,6 +514,7 @@ export function MobileBar({ section, go, counts, favList, openPalette }) {
   const isTopic = Boolean(CATEGORIES[section]);
   const p = paletteOf(section);
   const items = [
+    { id: 'alertes', label: 'Alertes', icon: <BellIcon />, on: section === 'alertes', action: () => go('alertes') },
     { id: 'home', label: 'Accueil', icon: <TopicIcon name="home" />, on: section === 'home', action: () => go('home') },
     {
       id: 'topics',
@@ -525,7 +525,6 @@ export function MobileBar({ section, go, counts, favList, openPalette }) {
     },
     { id: 'search', label: 'Recherche', icon: <SearchIcon />, on: false, action: openPalette },
     { id: 'favs', label: 'Favoris', icon: <StarIcon />, on: section === 'favs', action: () => go('favs'), badge: favList.length },
-    { id: 'alertes', label: 'Alertes', icon: <BellIcon />, on: section === 'alertes', action: () => go('alertes') },
   ];
   return (
     <>

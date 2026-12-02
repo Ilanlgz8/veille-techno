@@ -8,7 +8,7 @@ import { AlertesPage } from './Alertes.jsx';
 
 const DATA_URL = `${import.meta.env.BASE_URL}data/feed.json`;
 // Ordre des sections, pour le sens des transitions et les gestes
-const ORDER = ['home', ...Object.keys(CATEGORIES), 'favs', 'alertes'];
+const ORDER = ['alertes', 'home', ...Object.keys(CATEGORIES), 'favs'];
 const hashId = () => (location.hash.startsWith('#a-') ? location.hash.slice(3) : null);
 
 export default function App() {
