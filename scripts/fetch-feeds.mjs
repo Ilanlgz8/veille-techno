@@ -1,5 +1,5 @@
 // Récupère tous les flux RSS de sources.json, traduit en français les articles anglais
-// (si DEEPL_API_KEY est défini) et écrit public/data/feed.json
+// (Google Traduction gratuit par défaut, DeepL si DEEPL_API_KEY est défini) et écrit public/data/feed.json
 // Usage : npm run fetch
 import Parser from 'rss-parser';
 import { createHash } from 'node:crypto';
@@ -104,36 +104,58 @@ async function deepl(texts) {
   return data.translations.map((t) => t.text);
 }
 
+/** Google Traduction gratuit (sans clé). Service non officiel : en cas d'échec, l'article reste en VO. */
+async function google(text) {
+  const url =
+    'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fr&dt=t&q=' +
+    encodeURIComponent(text);
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (res.status === 429) throw new Error('Google Traduction : trop de requêtes, on reprendra au prochain passage');
+  if (!res.ok) throw new Error(`Google Traduction HTTP ${res.status}`);
+  const data = await res.json();
+  return data[0].map((segment) => segment[0]).join('');
+}
+
+const translateTexts = async (texts) => {
+  if (DEEPL_KEY) return deepl(texts);
+  const out = [];
+  for (const t of texts) out.push(await google(t));
+  return out;
+};
+
+const GOOGLE_MAX_PER_RUN = 400; // reste raisonnable avec le service gratuit
+
 /** Traduit les articles anglais pas encore traduits, du plus récent au plus ancien. */
 async function translate(items, usage) {
-  const todo = items.filter((it) => it.lang !== 'fr' && !it.titleFr);
+  let todo = items.filter((it) => it.lang !== 'fr' && !it.titleFr);
   if (!todo.length) return console.log('Traduction : rien de nouveau.');
-  if (!DEEPL_KEY) return console.log(`Traduction ignorée (pas de DEEPL_API_KEY) : ${todo.length} articles en VO.`);
+  if (!DEEPL_KEY) todo = todo.slice(0, GOOGLE_MAX_PER_RUN);
+  console.log(`Traduction via ${DEEPL_KEY ? 'DeepL' : 'Google Traduction'} : ${todo.length} articles à traduire…`);
 
   let done = 0;
   for (let i = 0; i < todo.length; i += BATCH / 2) {
     const chunk = todo.slice(i, i + BATCH / 2);
     const texts = chunk.flatMap((it) => (it.summary ? [it.title, it.summary] : [it.title]));
     const chars = texts.reduce((n, t) => n + t.length, 0);
-    if (usage.chars + chars > MONTHLY_BUDGET) {
-      console.log(`Traduction : budget mensuel atteint (${usage.chars} caractères).`);
+    if (DEEPL_KEY && usage.chars + chars > MONTHLY_BUDGET) {
+      console.log(`Traduction : budget DeepL mensuel atteint (${usage.chars} caractères).`);
       break;
     }
     try {
-      const out = await deepl(texts);
+      const out = await translateTexts(texts);
       let k = 0;
       for (const it of chunk) {
         it.titleFr = out[k++];
         if (it.summary) it.summaryFr = out[k++];
       }
-      usage.chars += chars;
+      if (DEEPL_KEY) usage.chars += chars;
       done += chunk.length;
     } catch (e) {
       console.log(`Traduction interrompue : ${e.message}`);
       break;
     }
   }
-  console.log(`Traduction : ${done} articles traduits (${usage.chars} caractères ce mois-ci).`);
+  console.log(`Traduction : ${done} articles traduits.`);
 }
 
 // ---------- Programme ----------
