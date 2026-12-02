@@ -2,7 +2,7 @@
 // Isolé du reste du site : ses propres données (data/alerts.json), son propre état « lu », son propre style.
 //
 // Mise en page pensée pour être légère :
-//   - les axes en grille de tuiles : tout est visible d'un coup, un clic ouvre l'axe
+//   - les axes dans une colonne à gauche (ordinateur) ou un panneau « Axes » (mobile)
 //   - « À la une » : un grand article à la fois, qu'on fait défiler (balayage, flèches, ou tout seul)
 //   - puis une rangée par axe, qu'on fait glisser sur le côté, avec « Tout voir »
 //   - un axe choisi (ou une recherche) : une liste courte, 10 articles à la fois
@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { faviconUrl, gradient, normalize, timeAgo, useStoredState } from './lib.js';
 import { ArrowLeft, ArrowRight, CheckIcon, SearchIcon, CloseIcon } from './Icons.jsx';
 import { Counter } from './ui.jsx';
+import { useScrollLock } from './motion.js';
 import './alertes.css';
 
 const DATA_URL = `${import.meta.env.BASE_URL}data/alerts.json`;
@@ -98,6 +99,7 @@ export function AlertesPage({ now, onRead }) {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [visible, setVisible] = useState(PAGE);
+  const [sheet, setSheet] = useState(false); // liste des axes sur mobile
   const [readIds, setReadIds] = useStoredState('vt:alertes:read', []);
   const readSet = useMemo(() => new Set(readIds), [readIds]);
   const topRef = useRef(null);
@@ -158,6 +160,7 @@ export function AlertesPage({ now, onRead }) {
     setAxe(id);
     setQuery('');
     setSearchOpen(false);
+    setSheet(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -226,64 +229,91 @@ export function AlertesPage({ now, onRead }) {
       )}
 
       {data && items.length > 0 && (
-        <>
-          {/* Navigation : grille des axes, ou en-tête de l'axe ouvert */}
-          {!q && !axe && <AxeGrid axes={axes} unreadOf={unreadOf} onPick={pick} />}
-          {!q && axe && (
-            <AxeHeader
-              axe={axes.find((a) => a.id === axe) ?? { id: axe, name: nameOf[axe] ?? axe }}
-              unread={unreadOf(axe)}
-              total={items.filter((it) => it.axe === axe).length}
-              onBack={() => pick('')}
-              onPrev={() => pick(axes[(axes.findIndex((a) => a.id === axe) - 1 + axes.length) % axes.length].id)}
-              onNext={() => pick(axes[(axes.findIndex((a) => a.id === axe) + 1) % axes.length].id)}
-              onAllRead={() => setReadIds((ids) => [...new Set([...items.filter((it) => it.axe === axe).map((it) => it.id), ...ids])].slice(0, 4000))}
-            />
-          )}
+        <div className="al-layout">
+          {/* Ordinateur : les axes dans une colonne à gauche, qui reste visible */}
+          <aside className="al-side">
+            <AxeList axes={axes} active={q ? null : axe} unread={unread} unreadOf={unreadOf} onPick={pick} />
+          </aside>
 
-          {q ? (
-            <ListBlock title={`Résultats pour « ${query.trim()} »`} list={scoped} visible={visible} setVisible={setVisible} card={card} empty="Aucun article ne correspond." />
-          ) : (
-            <>
-              {featured.length > 0 && <Carousel items={featured} {...card} />}
+          <div className="al-main">
+            {/* Mobile : un bouton qui ouvre la liste des axes */}
+            <button className="al-mobile-axes" onClick={() => setSheet(true)} style={tintOf(axe)}>
+              <span className="al-axe-icon small">{axe ? <AxeIcon id={axe} /> : <BellIcon />}</span>
+              <span className="al-mobile-axes-text">
+                <small>{axe ? `Axe · ${unreadOf(axe)} non lus` : `Tous les axes · ${unread} non lus`}</small>
+                <strong>{axe ? nameOf[axe] ?? axe : 'Toutes les alertes'}</strong>
+              </span>
+              <span className="al-mobile-axes-cta">Changer</span>
+            </button>
 
-              {axe ? (
-                <ListBlock
-                  title="Tous les articles"
-                  list={scoped.filter((it) => !featuredIds.has(it.id))}
-                  visible={visible}
-                  setVisible={setVisible}
-                  card={card}
-                  empty="Rien de plus pour cet axe pour le moment."
-                />
-              ) : (
-                axes.map((a) => {
-                  const list = imagesFirst(items.filter((it) => it.axe === a.id && !featuredIds.has(it.id))).slice(0, RAIL);
-                  if (!list.length) return null;
-                  return <Rail key={a.id} axe={a} list={list} total={a.count ?? list.length} onAll={() => pick(a.id)} card={card} />;
-                })
-              )}
-            </>
-          )}
-        </>
+            {!q && axe && (
+              <AxeHeader
+                axe={axes.find((a) => a.id === axe) ?? { id: axe, name: nameOf[axe] ?? axe }}
+                unread={unreadOf(axe)}
+                total={items.filter((it) => it.axe === axe).length}
+                onPrev={() => pick(axes[(axes.findIndex((a) => a.id === axe) - 1 + axes.length) % axes.length].id)}
+                onNext={() => pick(axes[(axes.findIndex((a) => a.id === axe) + 1) % axes.length].id)}
+                onAllRead={() => setReadIds((ids) => [...new Set([...items.filter((it) => it.axe === axe).map((it) => it.id), ...ids])].slice(0, 4000))}
+              />
+            )}
+
+            {q ? (
+              <ListBlock title={`Résultats pour « ${query.trim()} »`} list={scoped} visible={visible} setVisible={setVisible} card={card} empty="Aucun article ne correspond." />
+            ) : (
+              <>
+                {featured.length > 0 && <Carousel items={featured} {...card} />}
+
+                {axe ? (
+                  <ListBlock
+                    title="Tous les articles"
+                    list={scoped.filter((it) => !featuredIds.has(it.id))}
+                    visible={visible}
+                    setVisible={setVisible}
+                    card={card}
+                    empty="Rien de plus pour cet axe pour le moment."
+                  />
+                ) : (
+                  axes.map((a) => {
+                    const list = imagesFirst(items.filter((it) => it.axe === a.id && !featuredIds.has(it.id))).slice(0, RAIL);
+                    if (!list.length) return null;
+                    return <Rail key={a.id} axe={a} list={list} total={a.count ?? list.length} onAll={() => pick(a.id)} card={card} />;
+                  })
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {sheet && (
+        <AxeSheet onClose={() => setSheet(false)}>
+          <AxeList axes={axes} active={q ? null : axe} unread={unread} unreadOf={unreadOf} onPick={pick} />
+        </AxeSheet>
       )}
     </div>
   );
 }
 
 // ======================================================================
-// Navigation : grille des axes
+// Navigation : liste des axes (colonne à gauche, ou panneau sur mobile)
 // ======================================================================
-function AxeGrid({ axes, unreadOf, onPick }) {
+function AxeList({ axes, active, unread, unreadOf, onPick }) {
   return (
-    <nav className="al-grid-axes" aria-label="Axes de veille">
-      {axes.map((a, k) => {
+    <nav className="al-axe-list" aria-label="Axes de veille">
+      <p className="al-side-title">Mes axes</p>
+      <button className={`al-axe-item ${active === '' ? 'on' : ''}`} onClick={() => onPick('')} style={tintOf('')} aria-current={active === '' ? 'page' : undefined}>
+        <span className="al-axe-icon small"><BellIcon /></span>
+        <span className="al-axe-name">Toutes les alertes</span>
+        {unread > 0 && <span className="al-axe-badge">{unread}</span>}
+      </button>
+      <span className="al-side-sep" aria-hidden />
+      {axes.map((a) => {
         const n = unreadOf(a.id);
         return (
-          <button key={a.id} className="al-axe-tile" onClick={() => onPick(a.id)} style={{ ...tintOf(a.id), '--d': `${k * 35}ms` }}>
-            <span className="al-axe-icon"><AxeIcon id={a.id} /></span>
+          <button key={a.id} className={`al-axe-item ${active === a.id ? 'on' : ''}`} onClick={() => onPick(a.id)} style={tintOf(a.id)} aria-current={active === a.id ? 'page' : undefined}>
+            <span className="al-axe-icon small"><AxeIcon id={a.id} /></span>
             <span className="al-axe-name">{a.name}</span>
-            <span className={`al-axe-count ${n ? 'has' : ''}`}>{n ? `${n} nouveau${n > 1 ? 'x' : ''}` : 'à jour'}</span>
+            {n > 0 && <span className="al-axe-badge">{n}</span>}
           </button>
         );
       })}
@@ -291,24 +321,39 @@ function AxeGrid({ axes, unreadOf, onPick }) {
   );
 }
 
-/** En-tête d'un axe ouvert : retour clair, axe voisin, tout marquer comme lu. */
-function AxeHeader({ axe, unread, total, onBack, onPrev, onNext, onAllRead }) {
+/** Panneau qui monte depuis le bas (mobile). */
+function AxeSheet({ onClose, children }) {
+  useScrollLock();
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet al-sheet" role="dialog" aria-modal="true" aria-label="Choisir un axe" onClick={(e) => e.stopPropagation()} data-lenis-prevent>
+        <span className="sheet-grip" aria-hidden />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** En-tête d'un axe ouvert : nom, non lus, axe voisin, tout marquer comme lu. */
+function AxeHeader({ axe, unread, total, onPrev, onNext, onAllRead }) {
   return (
     <section className="al-axe-head" style={tintOf(axe.id)}>
-      <div className="al-axe-head-top">
-        <button className="al-back" onClick={onBack}><ArrowLeft /> Toutes les alertes</button>
+      <span className="al-axe-icon big"><AxeIcon id={axe.id} /></span>
+      <div className="al-axe-head-text">
+        <h2>{axe.name}</h2>
+        <p><b><Counter value={unread} /></b> non lus · {total} articles</p>
+      </div>
+      <div className="al-axe-head-actions">
+        {unread > 0 && <button className="al-allread" onClick={onAllRead}><CheckIcon /> Tout marquer comme lu</button>}
         <div className="al-axe-switch">
           <button onClick={onPrev} aria-label="Axe précédent"><ArrowLeft /></button>
           <button onClick={onNext} aria-label="Axe suivant"><ArrowRight /></button>
         </div>
-      </div>
-      <div className="al-axe-head-main">
-        <span className="al-axe-icon big"><AxeIcon id={axe.id} /></span>
-        <div>
-          <h2>{axe.name}</h2>
-          <p><b><Counter value={unread} /></b> non lus · {total} articles</p>
-        </div>
-        {unread > 0 && <button className="al-allread" onClick={onAllRead}><CheckIcon /> Tout marquer comme lu</button>}
       </div>
     </section>
   );
