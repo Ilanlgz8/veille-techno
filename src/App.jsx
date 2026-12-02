@@ -1,26 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORIES, PAGE_SIZE, PERIODS, normalize, timeAgo, useStoredState } from './lib.js';
-import { MoonIcon, SearchIcon, SunIcon } from './Icons.jsx';
-import { Card, Hero } from './Cards.jsx';
+import { CATEGORIES, PAGE_SIZE, PERIODS, gradient, normalize, timeAgo, useStoredState } from './lib.js';
+import { ArrowRight, HomeIcon, InboxIcon, MoonIcon, SearchIcon, StarIcon, SunIcon, TopicIcon } from './Icons.jsx';
+import { Bento, Card } from './Cards.jsx';
 import Reader from './Reader.jsx';
 
 const DATA_URL = `${import.meta.env.BASE_URL}data/feed.json`;
 const hashId = () => (location.hash.startsWith('#a-') ? location.hash.slice(3) : null);
+const TOPICS = Object.entries(CATEGORIES);
 
 export default function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [now, setNow] = useState(() => Date.now());
 
-  // Filtres
-  const [view, setView] = useState('all'); // all | unread | favs
-  const [category, setCategory] = useState('all');
+  // section : 'home' | 'unread' | 'favs' | id d'un sujet
+  const [section, setSection] = useState('home');
   const [sourceId, setSourceId] = useState('');
   const [period, setPeriod] = useStoredState('vt:period', '7j');
   const [query, setQuery] = useState('');
   const [visible, setVisible] = useState(PAGE_SIZE);
 
-  // Préférences et données perso (navigateur)
   const [lang, setLang] = useStoredState('vt:lang', 'fr');
   const [theme, setTheme] = useStoredState('vt:theme', 'auto');
   const [readIds, setReadIds] = useStoredState('vt:read', []);
@@ -33,11 +32,10 @@ export default function App() {
     }
   });
 
-  // Article ouvert (dans l'URL : le bouton retour du téléphone ferme la lecture)
   const [openId, setOpenId] = useState(hashId);
   const pushedRef = useRef(false);
-
   const searchRef = useRef(null);
+  const mainRef = useRef(null);
   const readSet = useMemo(() => new Set(readIds), [readIds]);
 
   useEffect(() => {
@@ -87,42 +85,54 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [openId]);
 
-  useEffect(() => setVisible(PAGE_SIZE), [view, category, sourceId, period, query]);
+  useEffect(() => {
+    setVisible(PAGE_SIZE);
+  }, [section, sourceId, period, query]);
 
+  const go = (s) => {
+    setSection(s);
+    setQuery('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // ---------- Données filtrées ----------
   const items = data?.items ?? [];
+  const sources = data?.sources ?? [];
+  const siteOf = useMemo(() => Object.fromEntries(sources.map((s) => [s.id, s.site])), [sources]);
   const periodMs = PERIODS.find((p) => p.id === period)?.ms ?? Infinity;
-  const inPeriod = useMemo(() => items.filter((it) => now - new Date(it.date).getTime() <= periodMs), [items, now, periodMs]);
-  const favList = useMemo(() => Object.values(favs), [favs]);
-  const unreadCount = useMemo(() => inPeriod.filter((it) => !readSet.has(it.id)).length, [inPeriod, readSet]);
+  const favList = useMemo(() => Object.values(favs).sort((a, b) => b.date.localeCompare(a.date)), [favs]);
+
+  const pool = useMemo(
+    () =>
+      items
+        .filter((it) => now - new Date(it.date).getTime() <= periodMs)
+        .filter((it) => !sourceId || it.sourceId === sourceId),
+    [items, now, periodMs, sourceId]
+  );
 
   const counts = useMemo(() => {
-    const c = { all: inPeriod.length };
-    for (const it of inPeriod) c[it.category] = (c[it.category] ?? 0) + 1;
+    const c = { home: pool.length, unread: 0 };
+    for (const it of pool) {
+      c[it.category] = (c[it.category] ?? 0) + 1;
+      if (!readSet.has(it.id)) c.unread++;
+    }
     return c;
-  }, [inPeriod]);
+  }, [pool, readSet]);
 
-  const filtered = useMemo(() => {
+  const list = useMemo(() => {
     const q = normalize(query.trim());
-    const base = view === 'favs' ? favList : inPeriod;
-    return base
-      .filter((it) => view !== 'unread' || !readSet.has(it.id))
-      .filter((it) => category === 'all' || it.category === category)
-      .filter((it) => !sourceId || it.sourceId === sourceId)
-      .filter(
-        (it) =>
-          !q ||
-          normalize(`${it.title} ${it.titleFr ?? ''} ${it.summary} ${it.summaryFr ?? ''} ${it.source} ${CATEGORIES[it.category]?.label ?? ''}`).includes(q)
-      )
-      .sort((a, b) => b.date.localeCompare(a.date));
-  }, [view, favList, inPeriod, readSet, category, sourceId, query]);
+    let base = section === 'favs' ? favList : pool;
+    if (section === 'unread') base = base.filter((it) => !readSet.has(it.id));
+    if (CATEGORIES[section]) base = base.filter((it) => it.category === section);
+    if (q) {
+      base = base.filter((it) =>
+        normalize(`${it.title} ${it.titleFr ?? ''} ${it.summary} ${it.summaryFr ?? ''} ${it.source} ${CATEGORIES[it.category]?.label ?? ''}`).includes(q)
+      );
+    }
+    return base;
+  }, [section, favList, pool, readSet, query]);
 
-  // "À la une" : l'article le plus récent avec image + 3 suivants
-  const showHero = view === 'all' && !query && filtered.length > 6;
-  const heroMain = showHero ? filtered.find((it) => it.image) ?? filtered[0] : null;
-  const heroSide = showHero ? filtered.filter((it) => it !== heroMain).slice(0, 3) : [];
-  const heroIds = new Set([heroMain, ...heroSide].filter(Boolean).map((it) => it.id));
-  const rest = filtered.filter((it) => !heroIds.has(it.id));
-
+  // ---------- Actions ----------
   const markRead = useCallback((id) => setReadIds((ids) => (ids.includes(id) ? ids : [id, ...ids].slice(0, 4000))), [setReadIds]);
   const toggleRead = useCallback(
     (id) => setReadIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [id, ...ids].slice(0, 4000))),
@@ -138,9 +148,9 @@ export default function App() {
       }),
     [setFavs]
   );
-  const markAllRead = () => setReadIds((ids) => [...new Set([...filtered.map((it) => it.id), ...ids])].slice(0, 4000));
+  const markAllRead = () => setReadIds((ids) => [...new Set([...list.map((it) => it.id), ...ids])].slice(0, 4000));
 
-  // Lecture
+  // ---------- Lecture ----------
   const allById = useMemo(() => {
     const m = new Map(items.map((it) => [it.id, it]));
     for (const f of favList) if (!m.has(f.id)) m.set(f.id, f);
@@ -170,13 +180,13 @@ export default function App() {
     }
   }, []);
 
-  const idx = openItem ? filtered.findIndex((it) => it.id === openItem.id) : -1;
-  const prev = idx > 0 ? filtered[idx - 1] : null;
-  const next = idx >= 0 && idx < filtered.length - 1 ? filtered[idx + 1] : null;
+  const idx = openItem ? list.findIndex((it) => it.id === openItem.id) : -1;
+  const prev = idx > 0 ? list[idx - 1] : null;
+  const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
 
-  const sources = data?.sources ?? [];
-  const cardProps = (it) => ({
+  const props = (it) => ({
     item: it,
+    site: siteOf[it.sourceId],
     now,
     lang,
     isRead: readSet.has(it.id),
@@ -188,116 +198,195 @@ export default function App() {
   });
 
   const isDark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const topic = CATEGORIES[section];
+  const withImage = (arr) => [...arr.filter((it) => it.image), ...arr.filter((it) => !it.image)];
+
+  // ---------- Contenu de la page ----------
+  let content;
+  if (error) content = <Empty title="Impossible de charger les articles" text={`(${error})`} />;
+  else if (!data) content = <Skeleton />;
+  else if (query) {
+    content = <Grid title={`Résultats pour « ${query} »`} list={list} props={props} visible={visible} setVisible={setVisible} />;
+  } else if (section === 'home') {
+    content = (
+      <>
+        <Bento items={withImage(pool).slice(0, 5)} props={props} />
+        {TOPICS.map(([id, c]) => {
+          const row = pool.filter((it) => it.category === id);
+          if (!row.length) return null;
+          return (
+            <section key={id} className="topic-row">
+              <div className="row-head">
+                <span className="row-icon" style={{ background: gradient(c) }}>
+                  <TopicIcon name={c.icon} />
+                </span>
+                <h2>{c.title}</h2>
+                <button className="see-all" onClick={() => go(id)}>
+                  Voir les {row.length} <ArrowRight />
+                </button>
+              </div>
+              <div className="rail">
+                {withImage(row.slice(0, 8)).slice(0, 4).map((it) => (
+                  <Card key={it.id} {...props(it)} />
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </>
+    );
+  } else if (topic) {
+    const top = withImage(list).slice(0, 5);
+    const topIds = new Set(top.map((it) => it.id));
+    content = (
+      <>
+        <Bento items={top} props={props} />
+        <Grid title="Tous les articles" list={list.filter((it) => !topIds.has(it.id))} props={props} visible={visible} setVisible={setVisible} />
+      </>
+    );
+  } else {
+    content = (
+      <Grid
+        title={section === 'favs' ? 'Tes favoris' : 'À lire'}
+        list={list}
+        props={props}
+        visible={visible}
+        setVisible={setVisible}
+        empty={
+          section === 'favs'
+            ? ['Aucun favori pour le moment', 'Ajoute des articles avec l’étoile pour les retrouver ici.']
+            : ['Tout est lu', 'Bravo, tu es à jour.']
+        }
+      />
+    );
+  }
+
+  const hero = topic
+    ? { title: topic.title, desc: topic.desc, bg: gradient(topic, 120), icon: topic.icon }
+    : section === 'unread'
+      ? { title: 'Non lus', desc: 'Les articles que tu n’as pas encore ouverts.', bg: 'linear-gradient(120deg,#0ea5e9,#6366f1)', icon: null }
+      : section === 'favs'
+        ? { title: 'Favoris', desc: 'Les articles que tu as mis de côté.', bg: 'linear-gradient(120deg,#f59e0b,#ef4444)', icon: null }
+        : null;
 
   return (
-    <div className="app">
-      <header className="header">
-        <div className="header-inner">
-          <a className="brand" href="./" onClick={(e) => { e.preventDefault(); setView('all'); setCategory('all'); setSourceId(''); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
-            <span className="brand-mark" aria-hidden>V</span>
-            <span className="brand-name">Veille<span>.</span></span>
-          </a>
+    <div className="shell">
+      {/* ---------- Barre latérale ---------- */}
+      <aside className="sidebar">
+        <button className="logo" onClick={() => go('home')}>
+          <span className="logo-mark">V</span>
+          <span className="logo-text">Veille</span>
+        </button>
 
+        <nav className="nav">
+          <NavItem on={section === 'home'} onClick={() => go('home')} icon={<HomeIcon />} label="Accueil" count={counts.home} />
+          <NavItem on={section === 'unread'} onClick={() => go('unread')} icon={<InboxIcon />} label="Non lus" count={counts.unread} />
+          <NavItem on={section === 'favs'} onClick={() => go('favs')} icon={<StarIcon />} label="Favoris" count={favList.length} />
+
+          <p className="nav-label">Sujets</p>
+          {TOPICS.map(([id, c]) => (
+            <NavItem
+              key={id}
+              on={section === id}
+              onClick={() => go(id)}
+              icon={<TopicIcon name={c.icon} />}
+              label={c.label}
+              count={counts[id] ?? 0}
+              color={c}
+            />
+          ))}
+        </nav>
+
+        <div className="side-bottom">
+          <label className="field">
+            <span>Source</span>
+            <select value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+              <option value="">Toutes</option>
+              {sources.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}{s.ok ? '' : ' (hors ligne)'}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Période</span>
+            <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+              {PERIODS.map((p) => (
+                <option key={p.id} value={p.id}>{p.label}</option>
+              ))}
+            </select>
+          </label>
+          {data && <p className="sync">Mis à jour {timeAgo(data.generatedAt, now)}</p>}
+        </div>
+      </aside>
+
+      {/* ---------- Colonne principale ---------- */}
+      <div className="main" ref={mainRef}>
+        <header className="topbar">
+          <button className="logo mobile-only" onClick={() => go('home')}>
+            <span className="logo-mark">V</span>
+          </button>
           <label className="search">
             <SearchIcon />
-            <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un sujet, une techno…" aria-label="Rechercher" />
-            {query ? (
-              <button className="search-clear" onClick={() => setQuery('')} aria-label="Effacer">×</button>
-            ) : (
-              <kbd>/</kbd>
-            )}
+            <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un sujet, une techno, une source…" aria-label="Rechercher" />
+            {query ? <button className="clear" onClick={() => setQuery('')} aria-label="Effacer">×</button> : <kbd>/</kbd>}
           </label>
-
-          <div className="header-actions">
-            <div className="switch" role="group" aria-label="Langue">
-              <button className={lang === 'fr' ? 'on' : ''} onClick={() => setLang('fr')} title="Articles traduits en français">FR</button>
-              <button className={lang === 'vo' ? 'on' : ''} onClick={() => setLang('vo')} title="Version originale">VO</button>
-            </div>
-            <button className="icon-btn" onClick={() => setTheme(isDark ? 'light' : 'dark')} aria-label={isDark ? 'Thème clair' : 'Thème sombre'}>
-              {isDark ? <SunIcon /> : <MoonIcon />}
-            </button>
+          <div className="seg" role="group" aria-label="Langue">
+            <button className={lang === 'fr' ? 'on' : ''} onClick={() => setLang('fr')} title="Articles traduits">FR</button>
+            <button className={lang === 'vo' ? 'on' : ''} onClick={() => setLang('vo')} title="Version originale">VO</button>
           </div>
-        </div>
-
-        <nav className="filters">
-          <div className="filters-inner">
-            <div className="tabs" role="tablist">
-              <Tab on={view === 'all'} onClick={() => setView('all')}>À la une</Tab>
-              <Tab on={view === 'unread'} onClick={() => setView('unread')} count={unreadCount}>Non lus</Tab>
-              <Tab on={view === 'favs'} onClick={() => setView('favs')} count={favList.length}>Favoris</Tab>
-            </div>
-            <span className="sep" aria-hidden />
-            <div className="pills">
-              <Pill on={category === 'all'} onClick={() => setCategory('all')}>Tout <small>{counts.all ?? 0}</small></Pill>
-              {Object.entries(CATEGORIES).map(([id, c]) => (
-                <Pill key={id} on={category === id} color={c.color} onClick={() => setCategory(category === id ? 'all' : id)}>
-                  {c.label} <small>{counts[id] ?? 0}</small>
-                </Pill>
-              ))}
-            </div>
-            <div className="selects">
-              <select value={sourceId} onChange={(e) => setSourceId(e.target.value)} aria-label="Source">
-                <option value="">Toutes les sources</option>
-                {sources.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}{s.ok ? '' : ' (hors ligne)'}</option>
-                ))}
-              </select>
-              <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Période">
-                {PERIODS.map((p) => (
-                  <option key={p.id} value={p.id}>{p.label}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </nav>
-      </header>
-
-      <main className="main">
-        {data?.demo && <p className="notice">Données de démonstration : lance <code>npm run fetch</code> pour charger les vrais articles.</p>}
-        {error && <Empty title="Impossible de charger les articles" text={`(${error}) Vérifie que public/data/feed.json existe.`} />}
-        {!data && !error && <Skeleton />}
-
-        {heroMain && <Hero main={heroMain} side={heroSide} cardProps={cardProps} />}
-
-        {data && (
-          <div className="section-head">
-            <h2>{view === 'favs' ? 'Tes favoris' : view === 'unread' ? 'À lire' : query ? `Résultats pour « ${query} »` : heroMain ? 'Derniers articles' : 'Articles'}</h2>
-            <span className="muted">{filtered.length} article{filtered.length > 1 ? 's' : ''}</span>
-            {filtered.length > 0 && view !== 'favs' && (
-              <button className="text-btn" onClick={markAllRead}>Tout marquer comme lu</button>
-            )}
-          </div>
-        )}
-
-        {data && !filtered.length && (
-          <Empty
-            title={view === 'favs' ? 'Aucun favori pour le moment' : view === 'unread' ? 'Tout est lu' : 'Aucun article'}
-            text={view === 'favs' ? 'Ajoute des articles avec l’étoile pour les retrouver ici.' : view === 'unread' ? 'Bravo, tu es à jour.' : 'Essaie une autre période ou un autre filtre.'}
-          />
-        )}
-
-        <div className="grid">
-          {rest.slice(0, visible).map((it) => (
-            <Card key={it.id} {...cardProps(it)} />
-          ))}
-        </div>
-
-        {visible < rest.length && (
-          <button className="load-more" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
-            Afficher plus d’articles
+          <button className="round" onClick={() => setTheme(isDark ? 'light' : 'dark')} aria-label={isDark ? 'Thème clair' : 'Thème sombre'}>
+            {isDark ? <SunIcon /> : <MoonIcon />}
           </button>
-        )}
-      </main>
+        </header>
 
-      {data && (
-        <footer className="footer">
-          Mis à jour {timeAgo(data.generatedAt, now)} · {sources.filter((s) => s.ok).length}/{sources.length} sources · traductions automatiques
-        </footer>
-      )}
+        {/* Sujets en haut sur mobile */}
+        <div className="topic-strip mobile-only">
+          <StripBtn on={section === 'home'} onClick={() => go('home')}>Accueil</StripBtn>
+          {TOPICS.map(([id, c]) => (
+            <StripBtn key={id} on={section === id} onClick={() => go(id)} c={c}>
+              <TopicIcon name={c.icon} /> {c.label}
+            </StripBtn>
+          ))}
+          <StripBtn on={section === 'unread'} onClick={() => go('unread')}>Non lus</StripBtn>
+          <StripBtn on={section === 'favs'} onClick={() => go('favs')}>Favoris</StripBtn>
+        </div>
+
+        <main className="content">
+          {!query && section === 'home' && data && (
+            <div className="greeting">
+              <h1>{greeting()}</h1>
+              <p>
+                {counts.unread} article{counts.unread > 1 ? 's' : ''} non lu{counts.unread > 1 ? 's' : ''} ·{' '}
+                {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+              </p>
+            </div>
+          )}
+
+          {!query && hero && (
+            <div className="banner" style={{ background: hero.bg }}>
+              {hero.icon && <TopicIcon name={hero.icon} className="banner-icon" />}
+              <div>
+                <h1>{hero.title}</h1>
+                <p>{hero.desc}</p>
+              </div>
+              <div className="banner-side">
+                <strong>{list.length}</strong>
+                <span>article{list.length > 1 ? 's' : ''}</span>
+                {list.length > 0 && section !== 'favs' && (
+                  <button onClick={markAllRead}>Tout marquer comme lu</button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {content}
+        </main>
+      </div>
 
       {openItem && (
         <Reader
           item={openItem}
+          site={siteOf[openItem.sourceId]}
           lang={lang}
           setLang={setLang}
           isFav={Boolean(favs[openItem.id])}
@@ -312,21 +401,53 @@ export default function App() {
   );
 }
 
-function Tab({ on, onClick, count, children }) {
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? 'Bonne nuit' : h < 18 ? 'Bonjour' : 'Bonsoir';
+}
+
+function NavItem({ on, onClick, icon, label, count, color }) {
   return (
-    <button role="tab" aria-selected={on} className={`tab ${on ? 'on' : ''}`} onClick={onClick}>
-      {children}
-      {count > 0 && <span className="tab-count">{count}</span>}
+    <button className={`nav-item ${on ? 'on' : ''}`} onClick={onClick} style={color ? { '--from': color.from, '--to': color.to } : undefined}>
+      <span className={`nav-icon ${color ? 'tinted' : ''}`}>{icon}</span>
+      <span className="nav-text">{label}</span>
+      {count > 0 && <span className="nav-count">{count}</span>}
     </button>
   );
 }
 
-function Pill({ on, onClick, color, children }) {
+function StripBtn({ on, onClick, c, children }) {
   return (
-    <button className={`pill ${on ? 'on' : ''}`} onClick={onClick} style={color ? { '--c': color } : undefined}>
-      {color && <i className="pill-dot" />}
+    <button className={`strip-btn ${on ? 'on' : ''}`} onClick={onClick} style={on && c ? { background: gradient(c), color: '#fff', borderColor: 'transparent' } : undefined}>
       {children}
     </button>
+  );
+}
+
+function Grid({ title, list, props, visible, setVisible, empty }) {
+  return (
+    <section>
+      <div className="grid-head">
+        <h2>{title}</h2>
+        <span>{list.length}</span>
+      </div>
+      {!list.length ? (
+        <Empty title={empty?.[0] ?? 'Aucun article'} text={empty?.[1] ?? 'Essaie une autre période ou un autre filtre.'} />
+      ) : (
+        <>
+          <div className="grid">
+            {list.slice(0, visible).map((it) => (
+              <Card key={it.id} {...props(it)} />
+            ))}
+          </div>
+          {visible < list.length && (
+            <button className="more" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
+              Afficher plus d’articles
+            </button>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

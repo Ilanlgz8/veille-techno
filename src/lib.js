@@ -1,20 +1,64 @@
 import { useEffect, useState } from 'react';
 
+/** Sujets : libellé, description, dégradé et icône. */
 export const CATEGORIES = {
-  web: { label: 'Web', color: '#2f6bff' },
-  ia: { label: 'IA', color: '#8b5cf6' },
-  mobile: { label: 'Mobile', color: '#0ea371' },
-  securite: { label: 'Sécurité', color: '#e5484d' },
-  general: { label: 'Général', color: '#e08a00' },
+  web: {
+    label: 'Dev Web',
+    title: 'Développement web',
+    desc: 'Frameworks, outils et bonnes pratiques du développement web.',
+    color: '#3b82f6',
+    from: '#3b82f6',
+    to: '#06b6d4',
+    icon: 'code',
+  },
+  ia: {
+    label: 'IA',
+    title: 'Intelligence artificielle',
+    desc: 'Modèles, agents et nouveautés de l’IA.',
+    color: '#8b5cf6',
+    from: '#8b5cf6',
+    to: '#ec4899',
+    icon: 'sparkles',
+  },
+  mobile: {
+    label: 'Mobile',
+    title: 'Mobile',
+    desc: 'Android, iOS, React Native et tout l’écosystème mobile.',
+    color: '#10b981',
+    from: '#10b981',
+    to: '#14b8a6',
+    icon: 'phone',
+  },
+  securite: {
+    label: 'Cybersécurité',
+    title: 'Cybersécurité',
+    desc: 'Failles, attaques et bonnes pratiques de sécurité.',
+    color: '#ef4444',
+    from: '#ef4444',
+    to: '#f97316',
+    icon: 'shield',
+  },
+  general: {
+    label: 'Tech & actu',
+    title: 'Tech & actu',
+    desc: 'L’actu tech, les tendances et les sujets qui font parler.',
+    color: '#f59e0b',
+    from: '#f59e0b',
+    to: '#f43f5e',
+    icon: 'news',
+  },
 };
 
+export const catOf = (item) => CATEGORIES[item.category] ?? CATEGORIES.general;
+export const gradient = (c, angle = 135) => `linear-gradient(${angle}deg, ${c.from}, ${c.to})`;
+
 export const PERIODS = [
-  { id: '24h', label: 'Dernières 24 h', ms: 864e5 },
-  { id: '7j', label: '7 derniers jours', ms: 7 * 864e5 },
-  { id: '30j', label: '30 derniers jours', ms: 30 * 864e5 },
+  { id: '24h', label: '24 heures', ms: 864e5 },
+  { id: '7j', label: '7 jours', ms: 7 * 864e5 },
+  { id: '30j', label: '30 jours', ms: 30 * 864e5 },
 ];
 
-export const PAGE_SIZE = 36;
+export const PAGE_SIZE = 24;
 
 /** useState synchronisé avec localStorage (tolérant si le stockage est indisponible). */
 export function useStoredState(key, initial) {
@@ -71,4 +115,13 @@ export function texts(item, lang) {
     // en FR, on préfère un texte plus court mais traduit à un texte long en anglais
     content: (fr && (item.contentFr || item.summaryFr)) || item.content || item.summary || '',
   };
+}
+
+/** Petite icône du site de la source (service public de Google). */
+export function faviconUrl(site) {
+  try {
+    return `https://www.google.com/s2/favicons?domain=${new URL(site).hostname}&sz=64`;
+  } catch {
+    return null;
+  }
 }
