@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORIES, PERIODS, PAGE_SIZE, normalize, timeAgo, useStoredState } from './lib.js';
+import { CATEGORIES, PAGE_SIZE, PERIODS, normalize, timeAgo, useStoredState } from './lib.js';
+import { MoonIcon, SearchIcon, SunIcon } from './Icons.jsx';
+import { Card, Hero } from './Cards.jsx';
+import Reader from './Reader.jsx';
 
 const DATA_URL = `${import.meta.env.BASE_URL}data/feed.json`;
+const hashId = () => (location.hash.startsWith('#a-') ? location.hash.slice(3) : null);
 
 export default function App() {
   const [data, setData] = useState(null);
@@ -11,14 +15,14 @@ export default function App() {
   // Filtres
   const [view, setView] = useState('all'); // all | unread | favs
   const [category, setCategory] = useState('all');
-  const [sourceId, setSourceId] = useState(null);
+  const [sourceId, setSourceId] = useState('');
   const [period, setPeriod] = useStoredState('vt:period', '7j');
   const [query, setQuery] = useState('');
-  const [layout, setLayout] = useStoredState('vt:layout', 'grid');
-  const [lang, setLang] = useStoredState('vt:lang', 'fr'); // fr = traduction, vo = version originale
   const [visible, setVisible] = useState(PAGE_SIZE);
 
-  // Données perso (navigateur)
+  // Préférences et données perso (navigateur)
+  const [lang, setLang] = useStoredState('vt:lang', 'fr');
+  const [theme, setTheme] = useStoredState('vt:theme', 'auto');
   const [readIds, setReadIds] = useStoredState('vt:read', []);
   const [favs, setFavs] = useStoredState('vt:favs', {});
   const [prevVisit] = useState(() => {
@@ -29,10 +33,13 @@ export default function App() {
     }
   });
 
+  // Article ouvert (dans l'URL : le bouton retour du téléphone ferme la lecture)
+  const [openId, setOpenId] = useState(hashId);
+  const pushedRef = useRef(false);
+
   const searchRef = useRef(null);
   const readSet = useMemo(() => new Set(readIds), [readIds]);
 
-  // Chargement
   useEffect(() => {
     fetch(DATA_URL, { cache: 'no-cache' })
       .then((r) => {
@@ -48,15 +55,26 @@ export default function App() {
     }
   }, []);
 
-  // Horloge des "il y a X min"
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
+    const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
   }, []);
 
-  // Raccourcis clavier : "/" pour chercher, Échap pour effacer
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'auto') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const onPop = () => setOpenId(hashId());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   useEffect(() => {
     const onKey = (e) => {
+      if (openId) return;
       if (e.key === '/' && document.activeElement !== searchRef.current) {
         e.preventDefault();
         searchRef.current?.focus();
@@ -67,27 +85,21 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [openId]);
 
-  // Retour en haut de liste quand un filtre change
   useEffect(() => setVisible(PAGE_SIZE), [view, category, sourceId, period, query]);
 
   const items = data?.items ?? [];
   const periodMs = PERIODS.find((p) => p.id === period)?.ms ?? Infinity;
-
-  const inPeriod = useMemo(
-    () => items.filter((it) => now - new Date(it.date).getTime() <= periodMs),
-    [items, now, periodMs]
-  );
+  const inPeriod = useMemo(() => items.filter((it) => now - new Date(it.date).getTime() <= periodMs), [items, now, periodMs]);
+  const favList = useMemo(() => Object.values(favs), [favs]);
+  const unreadCount = useMemo(() => inPeriod.filter((it) => !readSet.has(it.id)).length, [inPeriod, readSet]);
 
   const counts = useMemo(() => {
     const c = { all: inPeriod.length };
     for (const it of inPeriod) c[it.category] = (c[it.category] ?? 0) + 1;
     return c;
   }, [inPeriod]);
-
-  const unreadCount = useMemo(() => inPeriod.filter((it) => !readSet.has(it.id)).length, [inPeriod, readSet]);
-  const favList = useMemo(() => Object.values(favs), [favs]);
 
   const filtered = useMemo(() => {
     const q = normalize(query.trim());
@@ -96,16 +108,22 @@ export default function App() {
       .filter((it) => view !== 'unread' || !readSet.has(it.id))
       .filter((it) => category === 'all' || it.category === category)
       .filter((it) => !sourceId || it.sourceId === sourceId)
-      .filter((it) => !q || normalize(
-            `${it.title} ${it.summary} ${it.titleFr ?? ''} ${it.summaryFr ?? ''} ${it.source} ${CATEGORIES[it.category]?.label ?? ''}`
-          ).includes(q))
+      .filter(
+        (it) =>
+          !q ||
+          normalize(`${it.title} ${it.titleFr ?? ''} ${it.summary} ${it.summaryFr ?? ''} ${it.source} ${CATEGORIES[it.category]?.label ?? ''}`).includes(q)
+      )
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [view, favList, inPeriod, readSet, category, sourceId, query]);
 
-  const markRead = useCallback(
-    (id) => setReadIds((ids) => (ids.includes(id) ? ids : [id, ...ids].slice(0, 4000))),
-    [setReadIds]
-  );
+  // "À la une" : l'article le plus récent avec image + 3 suivants
+  const showHero = view === 'all' && !query && filtered.length > 6;
+  const heroMain = showHero ? filtered.find((it) => it.image) ?? filtered[0] : null;
+  const heroSide = showHero ? filtered.filter((it) => it !== heroMain).slice(0, 3) : [];
+  const heroIds = new Set([heroMain, ...heroSide].filter(Boolean).map((it) => it.id));
+  const rest = filtered.filter((it) => !heroIds.has(it.id));
+
+  const markRead = useCallback((id) => setReadIds((ids) => (ids.includes(id) ? ids : [id, ...ids].slice(0, 4000))), [setReadIds]);
   const toggleRead = useCallback(
     (id) => setReadIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [id, ...ids].slice(0, 4000))),
     [setReadIds]
@@ -120,289 +138,194 @@ export default function App() {
       }),
     [setFavs]
   );
-  const markAllRead = () =>
-    setReadIds((ids) => [...new Set([...filtered.map((it) => it.id), ...ids])].slice(0, 4000));
+  const markAllRead = () => setReadIds((ids) => [...new Set([...filtered.map((it) => it.id), ...ids])].slice(0, 4000));
+
+  // Lecture
+  const allById = useMemo(() => {
+    const m = new Map(items.map((it) => [it.id, it]));
+    for (const f of favList) if (!m.has(f.id)) m.set(f.id, f);
+    return m;
+  }, [items, favList]);
+  const openItem = openId ? allById.get(openId) : null;
+
+  const open = useCallback(
+    (item) => {
+      markRead(item.id);
+      if (hashId()) history.replaceState(null, '', `#a-${item.id}`);
+      else {
+        history.pushState(null, '', `#a-${item.id}`);
+        pushedRef.current = true;
+      }
+      setOpenId(item.id);
+    },
+    [markRead]
+  );
+  const close = useCallback(() => {
+    if (pushedRef.current) {
+      pushedRef.current = false;
+      history.back();
+    } else {
+      history.replaceState(null, '', location.pathname + location.search);
+      setOpenId(null);
+    }
+  }, []);
+
+  const idx = openItem ? filtered.findIndex((it) => it.id === openItem.id) : -1;
+  const prev = idx > 0 ? filtered[idx - 1] : null;
+  const next = idx >= 0 && idx < filtered.length - 1 ? filtered[idx + 1] : null;
 
   const sources = data?.sources ?? [];
-  const okSources = sources.filter((s) => s.ok).length;
-  const activeSource = sources.find((s) => s.id === sourceId);
+  const cardProps = (it) => ({
+    item: it,
+    now,
+    lang,
+    isRead: readSet.has(it.id),
+    isFav: Boolean(favs[it.id]),
+    isNew: prevVisit > 0 && new Date(it.date).getTime() > prevVisit,
+    onOpen: open,
+    onToggleRead: toggleRead,
+    onToggleFav: toggleFav,
+  });
+
+  const isDark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 
   return (
     <div className="app">
-      <div className="bg-grid" aria-hidden />
-      <div className="bg-glow" aria-hidden />
+      <header className="header">
+        <div className="header-inner">
+          <a className="brand" href="./" onClick={(e) => { e.preventDefault(); setView('all'); setCategory('all'); setSourceId(''); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+            <span className="brand-mark" aria-hidden>V</span>
+            <span className="brand-name">Veille<span>.</span></span>
+          </a>
 
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo">
-            VEILLE<span className="slash">//</span>TECH
-          </span>
-          <span className="status">
-            <span className={`pulse ${error ? 'err' : ''}`} />
-            {error
-              ? 'Hors ligne'
-              : data
-                ? `Sync ${timeAgo(data.generatedAt, now)}`
-                : 'Connexion…'}
-          </span>
+          <label className="search">
+            <SearchIcon />
+            <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un sujet, une techno…" aria-label="Rechercher" />
+            {query ? (
+              <button className="search-clear" onClick={() => setQuery('')} aria-label="Effacer">×</button>
+            ) : (
+              <kbd>/</kbd>
+            )}
+          </label>
+
+          <div className="header-actions">
+            <div className="switch" role="group" aria-label="Langue">
+              <button className={lang === 'fr' ? 'on' : ''} onClick={() => setLang('fr')} title="Articles traduits en français">FR</button>
+              <button className={lang === 'vo' ? 'on' : ''} onClick={() => setLang('vo')} title="Version originale">VO</button>
+            </div>
+            <button className="icon-btn" onClick={() => setTheme(isDark ? 'light' : 'dark')} aria-label={isDark ? 'Thème clair' : 'Thème sombre'}>
+              {isDark ? <SunIcon /> : <MoonIcon />}
+            </button>
+          </div>
         </div>
 
-        <div className="search">
-          <svg viewBox="0 0 24 24" aria-hidden>
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input
-            ref={searchRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher un sujet, une techno, une source…"
-            aria-label="Rechercher"
-          />
-          <kbd>/</kbd>
-        </div>
-
-        <Clock />
-      </header>
-
-      {data?.demo && (
-        <div className="demo-banner">
-          ◆ Données de démonstration — lance <code>npm run fetch</code> ou la GitHub Action pour charger les vrais articles.
-        </div>
-      )}
-
-      <section className="stats">
-        <Stat label="Articles" value={inPeriod.length} hint={`sur ${PERIODS.find((p) => p.id === period)?.label}`} />
-        <Stat label="Non lus" value={unreadCount} accent="#3ef2ff" />
-        <Stat label="Favoris" value={favList.length} accent="#a78bfa" />
-        <Stat
-          label="Sources"
-          value={`${okSources}/${sources.length}`}
-          accent={okSources === sources.length ? '#4ade80' : '#fbbf24'}
-          hint="en ligne"
-        />
-      </section>
-
-      <div className="layout">
-        <aside className="sidebar">
-          <Panel title="Vue">
-            <NavBtn active={view === 'all'} onClick={() => setView('all')} label="Tout" count={inPeriod.length} />
-            <NavBtn active={view === 'unread'} onClick={() => setView('unread')} label="Non lus" count={unreadCount} />
-            <NavBtn active={view === 'favs'} onClick={() => setView('favs')} label="Favoris" count={favList.length} />
-          </Panel>
-
-          <Panel title="Catégories">
-            <NavBtn active={category === 'all'} onClick={() => setCategory('all')} label="Toutes" count={counts.all} />
-            {Object.entries(CATEGORIES).map(([id, c]) => (
-              <NavBtn
-                key={id}
-                active={category === id}
-                onClick={() => setCategory(id)}
-                label={c.label}
-                color={c.color}
-                count={counts[id] ?? 0}
-              />
-            ))}
-          </Panel>
-
-          <Panel title="Sources" className="sources-panel">
-            {sources.map((s) => (
-              <button
-                key={s.id}
-                className={`source-row ${sourceId === s.id ? 'active' : ''}`}
-                onClick={() => setSourceId(sourceId === s.id ? null : s.id)}
-                title={s.ok ? s.site : 'Flux indisponible lors de la dernière synchro'}
-              >
-                <span className="dot" style={{ background: s.ok ? CATEGORIES[s.category]?.color : '#ef4444' }} />
-                <span className="source-name">{s.name}</span>
-                <span className="muted">{s.ok ? s.count : 'off'}</span>
-              </button>
-            ))}
-          </Panel>
-        </aside>
-
-        <main className="feed">
-          <div className="toolbar">
-            <div className="segmented" role="tablist" aria-label="Période">
-              {PERIODS.map((p) => (
-                <button key={p.id} className={period === p.id ? 'on' : ''} onClick={() => setPeriod(p.id)}>
-                  {p.label}
-                </button>
+        <nav className="filters">
+          <div className="filters-inner">
+            <div className="tabs" role="tablist">
+              <Tab on={view === 'all'} onClick={() => setView('all')}>À la une</Tab>
+              <Tab on={view === 'unread'} onClick={() => setView('unread')} count={unreadCount}>Non lus</Tab>
+              <Tab on={view === 'favs'} onClick={() => setView('favs')} count={favList.length}>Favoris</Tab>
+            </div>
+            <span className="sep" aria-hidden />
+            <div className="pills">
+              <Pill on={category === 'all'} onClick={() => setCategory('all')}>Tout <small>{counts.all ?? 0}</small></Pill>
+              {Object.entries(CATEGORIES).map(([id, c]) => (
+                <Pill key={id} on={category === id} color={c.color} onClick={() => setCategory(category === id ? 'all' : id)}>
+                  {c.label} <small>{counts[id] ?? 0}</small>
+                </Pill>
               ))}
             </div>
-
-            {activeSource && (
-              <button className="chip" onClick={() => setSourceId(null)}>
-                {activeSource.name} ✕
-              </button>
-            )}
-
-            <span className="result-count">
-              {filtered.length} résultat{filtered.length > 1 ? 's' : ''}
-            </span>
-
-            <div className="toolbar-right">
-              <button className="ghost" onClick={markAllRead} disabled={!filtered.length}>
-                ✓ Tout marquer lu
-              </button>
-              <div className="segmented small" aria-label="Langue">
-                <button className={lang === 'fr' ? 'on' : ''} onClick={() => setLang('fr')} title="Articles traduits en français">
-                  FR
-                </button>
-                <button className={lang === 'vo' ? 'on' : ''} onClick={() => setLang('vo')} title="Version originale">
-                  VO
-                </button>
-              </div>
-              <div className="segmented small" aria-label="Affichage">
-                <button className={layout === 'grid' ? 'on' : ''} onClick={() => setLayout('grid')} title="Grille">
-                  ▦
-                </button>
-                <button className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')} title="Liste">
-                  ☰
-                </button>
-              </div>
+            <div className="selects">
+              <select value={sourceId} onChange={(e) => setSourceId(e.target.value)} aria-label="Source">
+                <option value="">Toutes les sources</option>
+                {sources.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}{s.ok ? '' : ' (hors ligne)'}</option>
+                ))}
+              </select>
+              <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Période">
+                {PERIODS.map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </select>
             </div>
           </div>
+        </nav>
+      </header>
 
-          {error && <Empty title="Impossible de charger les articles" text={`(${error}) Vérifie que public/data/feed.json existe.`} />}
-          {!data && !error && <Skeletons />}
-          {data && !filtered.length && (
-            <Empty
-              title="Rien à afficher"
-              text={view === 'favs' ? 'Ajoute des articles en favoris avec ★.' : 'Essaie une autre période ou un autre filtre.'}
-            />
-          )}
+      <main className="main">
+        {data?.demo && <p className="notice">Données de démonstration : lance <code>npm run fetch</code> pour charger les vrais articles.</p>}
+        {error && <Empty title="Impossible de charger les articles" text={`(${error}) Vérifie que public/data/feed.json existe.`} />}
+        {!data && !error && <Skeleton />}
 
-          <div className={`cards ${layout}`}>
-            {filtered.slice(0, visible).map((it, i) => (
-              <Card
-                key={it.id}
-                item={it}
-                index={i}
-                now={now}
-                lang={lang}
-                isRead={readSet.has(it.id)}
-                isFav={Boolean(favs[it.id])}
-                isNew={prevVisit > 0 && new Date(it.date).getTime() > prevVisit}
-                onOpen={markRead}
-                onToggleRead={toggleRead}
-                onToggleFav={toggleFav}
-              />
-            ))}
+        {heroMain && <Hero main={heroMain} side={heroSide} cardProps={cardProps} />}
+
+        {data && (
+          <div className="section-head">
+            <h2>{view === 'favs' ? 'Tes favoris' : view === 'unread' ? 'À lire' : query ? `Résultats pour « ${query} »` : heroMain ? 'Derniers articles' : 'Articles'}</h2>
+            <span className="muted">{filtered.length} article{filtered.length > 1 ? 's' : ''}</span>
+            {filtered.length > 0 && view !== 'favs' && (
+              <button className="text-btn" onClick={markAllRead}>Tout marquer comme lu</button>
+            )}
           </div>
+        )}
 
-          {visible < filtered.length && (
-            <button className="load-more" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
-              Charger plus <span className="muted">({filtered.length - visible} restants)</span>
-            </button>
-          )}
-        </main>
-      </div>
-    </div>
-  );
-}
+        {data && !filtered.length && (
+          <Empty
+            title={view === 'favs' ? 'Aucun favori pour le moment' : view === 'unread' ? 'Tout est lu' : 'Aucun article'}
+            text={view === 'favs' ? 'Ajoute des articles avec l’étoile pour les retrouver ici.' : view === 'unread' ? 'Bravo, tu es à jour.' : 'Essaie une autre période ou un autre filtre.'}
+          />
+        )}
 
-function Card({ item, index, now, lang, isRead, isFav, isNew, onOpen, onToggleRead, onToggleFav }) {
-  const cat = CATEGORIES[item.category] ?? CATEGORIES.general;
-  const [imgOk, setImgOk] = useState(Boolean(item.image));
-  const translated = lang === 'fr' && Boolean(item.titleFr);
-  const title = translated ? item.titleFr : item.title;
-  const summary = translated ? item.summaryFr ?? item.summary : item.summary;
-
-  return (
-    <article
-      className={`card ${isRead ? 'is-read' : ''}`}
-      style={{ '--accent': cat.color, '--delay': `${Math.min(index, 12) * 35}ms` }}
-    >
-      {imgOk && (
-        <div className="card-img">
-          <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImgOk(false)} />
+        <div className="grid">
+          {rest.slice(0, visible).map((it) => (
+            <Card key={it.id} {...cardProps(it)} />
+          ))}
         </div>
+
+        {visible < rest.length && (
+          <button className="load-more" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
+            Afficher plus d’articles
+          </button>
+        )}
+      </main>
+
+      {data && (
+        <footer className="footer">
+          Mis à jour {timeAgo(data.generatedAt, now)} · {sources.filter((s) => s.ok).length}/{sources.length} sources · traductions automatiques
+        </footer>
       )}
-      <div className="card-body">
-        <div className="card-meta">
-          <span className="tag">{cat.label}</span>
-          <span className="src">{item.source}</span>
-          {isNew && !isRead && <span className="new">NEW</span>}
-          {translated && (
-            <span className="tr" title={`Original : ${item.title}`}>
-              traduit
-            </span>
-          )}
-          <time dateTime={item.date} title={new Date(item.date).toLocaleString('fr-FR')}>
-            {timeAgo(item.date, now)}
-          </time>
-        </div>
 
-        <a className="card-title" href={item.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.id)}>
-          {title}
-        </a>
-
-        {summary && <p className="card-summary">{summary}</p>}
-
-        <div className="card-actions">
-          <button
-            className={`icon-btn ${isRead ? 'on' : ''}`}
-            onClick={() => onToggleRead(item.id)}
-            title={isRead ? 'Marquer non lu' : 'Marquer lu'}
-            aria-pressed={isRead}
-          >
-            {isRead ? '◉' : '○'} <span>{isRead ? 'Lu' : 'Non lu'}</span>
-          </button>
-          <button
-            className={`icon-btn fav ${isFav ? 'on' : ''}`}
-            onClick={() => onToggleFav(item)}
-            title={isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-            aria-pressed={isFav}
-          >
-            {isFav ? '★' : '☆'}
-          </button>
-        </div>
-      </div>
-      {!isRead && <span className="unread-bar" aria-hidden />}
-    </article>
-  );
-}
-
-function Clock() {
-  const [t, setT] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setT(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  return (
-    <div className="clock">
-      <span className="clock-time">{t.toLocaleTimeString('fr-FR')}</span>
-      <span className="clock-date">{t.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' })}</span>
+      {openItem && (
+        <Reader
+          item={openItem}
+          lang={lang}
+          setLang={setLang}
+          isFav={Boolean(favs[openItem.id])}
+          onToggleFav={toggleFav}
+          onClose={close}
+          prev={prev}
+          next={next}
+          onNavigate={open}
+        />
+      )}
     </div>
   );
 }
 
-function Stat({ label, value, hint, accent = '#e6edf7' }) {
+function Tab({ on, onClick, count, children }) {
   return (
-    <div className="stat" style={{ '--accent': accent }}>
-      <span className="stat-label">{label}</span>
-      <span className="stat-value">{value}</span>
-      {hint && <span className="stat-hint">{hint}</span>}
-    </div>
+    <button role="tab" aria-selected={on} className={`tab ${on ? 'on' : ''}`} onClick={onClick}>
+      {children}
+      {count > 0 && <span className="tab-count">{count}</span>}
+    </button>
   );
 }
 
-function Panel({ title, children, className = '' }) {
+function Pill({ on, onClick, color, children }) {
   return (
-    <div className={`panel ${className}`}>
-      <h2 className="panel-title">{title}</h2>
-      <div className="panel-body">{children}</div>
-    </div>
-  );
-}
-
-function NavBtn({ active, onClick, label, count, color }) {
-  return (
-    <button className={`nav-btn ${active ? 'active' : ''}`} onClick={onClick} style={color ? { '--accent': color } : undefined}>
-      {color && <span className="dot" style={{ background: color }} />}
-      <span>{label}</span>
-      <span className="count">{count}</span>
+    <button className={`pill ${on ? 'on' : ''}`} onClick={onClick} style={color ? { '--c': color } : undefined}>
+      {color && <i className="pill-dot" />}
+      {children}
     </button>
   );
 }
@@ -410,18 +333,21 @@ function NavBtn({ active, onClick, label, count, color }) {
 function Empty({ title, text }) {
   return (
     <div className="empty">
-      <div className="empty-icon">◇</div>
       <h3>{title}</h3>
       <p>{text}</p>
     </div>
   );
 }
 
-function Skeletons() {
+function Skeleton() {
   return (
-    <div className="cards grid">
+    <div className="grid">
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="card skeleton" />
+        <div key={i} className="card skeleton">
+          <div className="sk-img" />
+          <div className="sk-line" />
+          <div className="sk-line short" />
+        </div>
       ))}
     </div>
   );

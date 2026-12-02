@@ -15,7 +15,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 10 # sécurité : jamais plus de 10 min
+    timeout-minutes: 20 # sécurité : jamais plus de 20 min
     steps:
       - uses: actions/checkout@v5
 
