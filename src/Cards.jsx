@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { catOf, faviconUrl, gradient, texts, timeAgo } from './lib.js';
 import { CheckIcon, StarIcon, TopicIcon } from './Icons.jsx';
 
@@ -15,7 +15,7 @@ export function Cover({ item, className = '', eager = false }) {
   if (item.image && !failed) {
     return (
       <div className={`cover ${className}`}>
-        <img src={item.image} alt="" loading={eager ? 'eager' : 'lazy'} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+        <img src={item.image} alt="" decoding="async" loading={eager ? 'eager' : 'lazy'} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       </div>
     );
   }
@@ -62,7 +62,7 @@ export function Actions({ item, isRead, isFav, onToggleRead, onToggleFav }) {
 }
 
 /** Carte en verre : image en haut, texte en dessous. */
-export function Card({ item, site, now, lang, isRead, isFav, isNew, onOpen, onToggleRead, onToggleFav, className = '' }) {
+export const Card = memo(function Card({ item, site, now, lang, isRead, isFav, isNew, onOpen, onToggleRead, onToggleFav, className = '' }) {
   const t = texts(item, lang);
   return (
     <article className={`card reveal tilt ${className} ${isRead ? 'is-read' : ''}`} data-id={item.id} style={tint(item)}>
@@ -85,10 +85,10 @@ export function Card({ item, site, now, lang, isRead, isFav, isNew, onOpen, onTo
       </div>
     </article>
   );
-}
+});
 
 /** Grande carte : le titre est posé sur l'image. */
-export function Feature({ item, site, now, lang, isRead, isFav, onOpen, onToggleRead, onToggleFav }) {
+export const Feature = memo(function Feature({ item, site, now, lang, isRead, isFav, onOpen, onToggleRead, onToggleFav }) {
   const t = texts(item, lang);
   return (
     <article className={`feature reveal tilt ${isRead ? 'is-read' : ''}`} data-id={item.id} style={tint(item)}>
@@ -110,10 +110,10 @@ export function Feature({ item, site, now, lang, isRead, isFav, onOpen, onToggle
       </div>
     </article>
   );
-}
+});
 
 /** Ligne compacte : vignette + titre. */
-export function Mini({ item, site, now, lang, isRead, onOpen, index }) {
+export const Mini = memo(function Mini({ item, site, now, lang, isRead, onOpen, index }) {
   const t = texts(item, lang);
   return (
     <article className={`mini reveal ${isRead ? 'is-read' : ''}`} data-id={item.id} style={tint(item)}>
@@ -130,4 +130,4 @@ export function Mini({ item, site, now, lang, isRead, onOpen, index }) {
       </div>
     </article>
   );
-}
+});

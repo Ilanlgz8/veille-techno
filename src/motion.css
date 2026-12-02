@@ -6,7 +6,8 @@
 .reveal.in { opacity: 1; transform: none; }
 
 /* Effet 3D + reflet qui suit la souris */
-.tilt { transform-style: preserve-3d; will-change: transform; }
+.tilt { transform-style: preserve-3d; }
+.tilt.tilting { will-change: transform; }
 .reveal.in.tilt { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px)); }
 .tilt.tilting { --lift: -5px; transition: transform 0.12s linear, box-shadow 0.3s, border-color 0.3s; }
 .tilt::before {
@@ -43,10 +44,10 @@ html[data-vt-dir='next']::view-transition-old(root) { animation: 0.38s var(--eas
 html[data-vt-dir='next']::view-transition-new(root) { animation: 0.55s var(--ease) both slide-in-right; }
 html[data-vt-dir='prev']::view-transition-old(root) { animation: 0.38s var(--ease) both slide-out-right; }
 html[data-vt-dir='prev']::view-transition-new(root) { animation: 0.55s var(--ease) both slide-in-left; }
-@keyframes slide-out-left { to { opacity: 0; transform: translateX(-70px) scale(0.98); filter: blur(3px); } }
-@keyframes slide-in-right { from { opacity: 0; transform: translateX(90px) scale(0.98); filter: blur(3px); } }
-@keyframes slide-out-right { to { opacity: 0; transform: translateX(70px) scale(0.98); filter: blur(3px); } }
-@keyframes slide-in-left { from { opacity: 0; transform: translateX(-90px) scale(0.98); filter: blur(3px); } }
+@keyframes slide-out-left { to { opacity: 0; transform: translateX(-70px) scale(0.98); } }
+@keyframes slide-in-right { from { opacity: 0; transform: translateX(90px) scale(0.98); } }
+@keyframes slide-out-right { to { opacity: 0; transform: translateX(70px) scale(0.98); } }
+@keyframes slide-in-left { from { opacity: 0; transform: translateX(-90px) scale(0.98); } }
 /* Pendant le glissement, la page entrante n'a pas besoin de sa propre animation d'arrivée */
 html[data-vt-dir] .intro, html[data-vt-dir] .topic-hero, html[data-vt-dir] .topic-hero-icon { animation: none; }
 

@@ -127,7 +127,7 @@ let lenis = null;
 export function useSmoothScroll() {
   useEffect(() => {
     if (reduceMotion() || matchMedia('(hover: none)').matches) return;
-    lenis = new Lenis({ lerp: 0.085, smoothWheel: true, autoRaf: true });
+    lenis = new Lenis({ lerp: 0.14, smoothWheel: true, autoRaf: true }); // 0.14 : fluide mais réactif (pas d'effet "en retard")
     return () => {
       lenis?.destroy();
       lenis = null;
