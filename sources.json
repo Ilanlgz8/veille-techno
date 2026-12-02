@@ -1,0 +1,26 @@
+[
+  { "id": "hackernews", "name": "Hacker News", "category": "general", "url": "https://hnrss.org/frontpage", "site": "https://news.ycombinator.com" },
+  { "id": "korben", "name": "Korben", "category": "general", "url": "https://korben.info/feed", "site": "https://korben.info" },
+  { "id": "journalduhacker", "name": "Journal du Hacker", "category": "general", "url": "https://www.journalduhacker.net/rss", "site": "https://www.journalduhacker.net" },
+  { "id": "numerama", "name": "Numerama", "category": "general", "url": "https://www.numerama.com/feed/", "site": "https://www.numerama.com" },
+  { "id": "theverge", "name": "The Verge", "category": "general", "url": "https://www.theverge.com/rss/index.xml", "site": "https://www.theverge.com" },
+  { "id": "github", "name": "GitHub Blog", "category": "general", "url": "https://github.blog/feed/", "site": "https://github.blog" },
+
+  { "id": "devto", "name": "DEV Community", "category": "web", "url": "https://dev.to/feed", "site": "https://dev.to" },
+  { "id": "smashing", "name": "Smashing Magazine", "category": "web", "url": "https://www.smashingmagazine.com/feed/", "site": "https://www.smashingmagazine.com" },
+  { "id": "react", "name": "React", "category": "web", "url": "https://react.dev/rss.xml", "site": "https://react.dev/blog" },
+  { "id": "nodejs", "name": "Node.js", "category": "web", "url": "https://nodejs.org/en/feed/blog.xml", "site": "https://nodejs.org/en/blog" },
+  { "id": "symfony", "name": "Symfony", "category": "web", "url": "https://feeds.feedburner.com/symfony/blog", "site": "https://symfony.com/blog" },
+  { "id": "vercel", "name": "Vercel", "category": "web", "url": "https://vercel.com/atom", "site": "https://vercel.com/blog" },
+
+  { "id": "huggingface", "name": "Hugging Face", "category": "ia", "url": "https://huggingface.co/blog/feed.xml", "site": "https://huggingface.co/blog" },
+  { "id": "simonwillison", "name": "Simon Willison", "category": "ia", "url": "https://simonwillison.net/atom/everything/", "site": "https://simonwillison.net" },
+  { "id": "openai", "name": "OpenAI", "category": "ia", "url": "https://openai.com/news/rss.xml", "site": "https://openai.com/news" },
+
+  { "id": "reactnative", "name": "React Native", "category": "mobile", "url": "https://reactnative.dev/blog/rss.xml", "site": "https://reactnative.dev/blog" },
+  { "id": "androiddev", "name": "Android Developers", "category": "mobile", "url": "https://android-developers.googleblog.com/feeds/posts/default", "site": "https://android-developers.googleblog.com" },
+  { "id": "frandroid", "name": "Frandroid", "category": "mobile", "url": "https://www.frandroid.com/feed", "site": "https://www.frandroid.com" },
+
+  { "id": "krebs", "name": "Krebs on Security", "category": "securite", "url": "https://krebsonsecurity.com/feed/", "site": "https://krebsonsecurity.com" },
+  { "id": "thehackernews", "name": "The Hacker News", "category": "securite", "url": "https://feeds.feedburner.com/TheHackersNews", "site": "https://thehackernews.com" }
+]
