@@ -109,53 +109,98 @@ async function google(text) {
   const url =
     'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fr&dt=t&q=' +
     encodeURIComponent(text);
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  if (res.status === 429) throw new Error('Google Traduction : trop de requêtes, on reprendra au prochain passage');
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36' },
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!res.ok) throw new Error(`Google Traduction HTTP ${res.status}`);
   const data = await res.json();
-  return data[0].map((segment) => segment[0]).join('');
+  if (!Array.isArray(data?.[0])) throw new Error('Google Traduction : réponse inattendue');
+  return data[0].map((segment) => segment?.[0] ?? '').join('');
 }
 
-const translateTexts = async (texts) => {
-  if (DEEPL_KEY) return deepl(texts);
-  const out = [];
-  for (const t of texts) out.push(await google(t));
-  return out;
-};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const GOOGLE_MAX_PER_RUN = 400; // reste raisonnable avec le service gratuit
+/** Réessaie jusqu'à 3 fois avec une pause croissante (1 s, 3 s, 6 s). */
+async function withRetry(fn) {
+  let lastError;
+  for (const wait of [0, 1000, 3000, 6000]) {
+    if (wait) await sleep(wait);
+    try {
+      return await fn();
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError;
+}
+
+const GOOGLE_MAX_PER_RUN = 250; // ~3 min max par passage, le reste au passage suivant
+const GOOGLE_PAUSE = 150;       // ms entre deux requêtes, pour ne pas se faire bloquer
 
 /** Traduit les articles anglais pas encore traduits, du plus récent au plus ancien. */
 async function translate(items, usage) {
   let todo = items.filter((it) => it.lang !== 'fr' && !it.titleFr);
   if (!todo.length) return console.log('Traduction : rien de nouveau.');
-  if (!DEEPL_KEY) todo = todo.slice(0, GOOGLE_MAX_PER_RUN);
-  console.log(`Traduction via ${DEEPL_KEY ? 'DeepL' : 'Google Traduction'} : ${todo.length} articles à traduire…`);
+  if (DEEPL_KEY) return translateDeepl(todo, usage);
 
+  todo = todo.slice(0, GOOGLE_MAX_PER_RUN);
+  console.log(`Traduction via Google Traduction : ${todo.length} articles à traduire…`);
+  let done = 0;
+  let failedInARow = 0;
+  let firstError = null;
+
+  for (const it of todo) {
+    try {
+      // article par article : une erreur n'empêche plus de traduire les autres
+      const titleFr = await withRetry(() => google(it.title));
+      await sleep(GOOGLE_PAUSE);
+      const summaryFr = it.summary ? await withRetry(() => google(it.summary)) : undefined;
+      await sleep(GOOGLE_PAUSE);
+      it.titleFr = titleFr;
+      if (summaryFr) it.summaryFr = summaryFr;
+      done++;
+      failedInARow = 0;
+      if (done === 1) console.log(`  ex. « ${it.title} » → « ${titleFr} »`);
+      if (done % 25 === 0) console.log(`  … ${done}/${todo.length}`);
+    } catch (e) {
+      firstError ??= e.message;
+      if (++failedInARow >= 5) {
+        console.log(`Traduction arrêtée après 5 échecs de suite : ${e.message}`);
+        break;
+      }
+    }
+  }
+  if (firstError) console.log(`Première erreur rencontrée : ${firstError}`);
+  console.log(`Traduction : ${done}/${todo.length} articles traduits (les autres le seront au prochain passage).`);
+}
+
+async function translateDeepl(todo, usage) {
+  console.log(`Traduction via DeepL : ${todo.length} articles à traduire…`);
   let done = 0;
   for (let i = 0; i < todo.length; i += BATCH / 2) {
     const chunk = todo.slice(i, i + BATCH / 2);
     const texts = chunk.flatMap((it) => (it.summary ? [it.title, it.summary] : [it.title]));
     const chars = texts.reduce((n, t) => n + t.length, 0);
-    if (DEEPL_KEY && usage.chars + chars > MONTHLY_BUDGET) {
+    if (usage.chars + chars > MONTHLY_BUDGET) {
       console.log(`Traduction : budget DeepL mensuel atteint (${usage.chars} caractères).`);
       break;
     }
     try {
-      const out = await translateTexts(texts);
+      const out = await withRetry(() => deepl(texts));
       let k = 0;
       for (const it of chunk) {
         it.titleFr = out[k++];
         if (it.summary) it.summaryFr = out[k++];
       }
-      if (DEEPL_KEY) usage.chars += chars;
+      usage.chars += chars;
       done += chunk.length;
     } catch (e) {
-      console.log(`Traduction interrompue : ${e.message}`);
+      console.log(`Traduction DeepL interrompue : ${e.message}`);
       break;
     }
   }
-  console.log(`Traduction : ${done} articles traduits.`);
+  console.log(`Traduction : ${done} articles traduits (${usage.chars} caractères DeepL ce mois-ci).`);
 }
 
 // ---------- Programme ----------
