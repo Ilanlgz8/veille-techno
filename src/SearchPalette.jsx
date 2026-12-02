@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, normalize, searchText, texts, timeAgo } from './lib.js';
 import { SearchIcon, TopicIcon } from './Icons.jsx';
 import { Chip, Cover, tint } from './Cards.jsx';
+import { useScrollLock } from './motion.js';
 
 const TOPICS = Object.entries(CATEGORIES);
 
@@ -12,13 +13,9 @@ export default function SearchPalette({ items, lang, now, onOpen, go, onClose })
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
+  useScrollLock();
   useEffect(() => {
     inputRef.current?.focus();
-    const { overflow } = document.body.style;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = overflow;
-    };
   }, []);
 
   const results = useMemo(() => {
@@ -70,7 +67,7 @@ export default function SearchPalette({ items, lang, now, onOpen, go, onClose })
           <kbd>Échap</kbd>
         </label>
 
-        <div className="palette-list" ref={listRef}>
+        <div className="palette-list" ref={listRef} data-lenis-prevent>
           {!q.trim() && <p className="palette-hint">Aller à un sujet</p>}
           {q.trim() && !results.length && <p className="palette-empty">Aucun article pour « {q} »</p>}
           {q.trim() && results.length > 0 && <p className="palette-hint">{results.length} résultat{results.length > 1 ? 's' : ''}</p>}

@@ -39,3 +39,19 @@
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; }
 }
+
+/* Transitions entre sections : la page glisse dans le sens de la navigation */
+.nav { view-transition-name: nav; }
+.bg { view-transition-name: bg; }
+.mobile-bar { view-transition-name: mobile-bar; }
+::view-transition-old(bg), ::view-transition-new(bg) { animation-duration: 0.9s; }
+html[data-vt-dir='next']::view-transition-old(root) { animation: 0.38s var(--ease) both slide-out-left; }
+html[data-vt-dir='next']::view-transition-new(root) { animation: 0.55s var(--ease) both slide-in-right; }
+html[data-vt-dir='prev']::view-transition-old(root) { animation: 0.38s var(--ease) both slide-out-right; }
+html[data-vt-dir='prev']::view-transition-new(root) { animation: 0.55s var(--ease) both slide-in-left; }
+@keyframes slide-out-left { to { opacity: 0; transform: translateX(-70px) scale(0.98); filter: blur(3px); } }
+@keyframes slide-in-right { from { opacity: 0; transform: translateX(90px) scale(0.98); filter: blur(3px); } }
+@keyframes slide-out-right { to { opacity: 0; transform: translateX(70px) scale(0.98); filter: blur(3px); } }
+@keyframes slide-in-left { from { opacity: 0; transform: translateX(-90px) scale(0.98); filter: blur(3px); } }
+/* Pendant le glissement, la page entrante n'a pas besoin de sa propre animation d'arrivée */
+html[data-vt-dir] .intro, html[data-vt-dir] .topic-hero, html[data-vt-dir] .topic-hero-icon { animation: none; }

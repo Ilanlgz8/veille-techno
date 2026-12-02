@@ -3,6 +3,7 @@ import { CATEGORIES, FAVS, HOME, PAGE_SIZE, PERIODS, catOf, gradient, greeting, 
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BoltIcon, EyeOffIcon, SearchIcon, StarIcon, TopicIcon } from './Icons.jsx';
 import { Card, Chip, Cover, Feature, Mini, SourceLabel, tint } from './Cards.jsx';
 import { Counter, SlidingTabs } from './ui.jsx';
+import { scrollToTop, useInstallPrompt, useScrollLock, useSwipe } from './motion.js';
 
 const TOPICS = Object.entries(CATEGORIES);
 export const paletteOf = (section) => CATEGORIES[section] ?? (section === 'favs' ? FAVS : HOME);
@@ -57,7 +58,7 @@ export function BackToTop() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
   return (
-    <button className={`to-top ${show ? 'show' : ''}`} onClick={() => scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Revenir en haut">
+    <button className={`to-top ${show ? 'show' : ''}`} onClick={() => scrollToTop()} aria-label="Revenir en haut">
       <ArrowUp />
     </button>
   );
@@ -320,6 +321,8 @@ function Carousel({ items, props, lang }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const n = items.length;
+  const ref = useRef(null);
+  useSwipe(ref, { onLeft: () => setI((x) => (x + 1) % n), onRight: () => setI((x) => (x - 1 + n) % n) });
 
   useEffect(() => setI(0), [items[0]?.id]);
   useEffect(() => {
@@ -333,7 +336,7 @@ function Carousel({ items, props, lang }) {
   const t = texts(item, lang);
 
   return (
-    <section className="hero reveal" style={tint(item)} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} aria-roledescription="carrousel">
+    <section className="hero reveal" ref={ref} style={tint(item)} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} aria-roledescription="carrousel">
       {items.map((it, k) => (
         <div key={it.id} className={`slide ${k === i ? 'on' : ''}`} data-id={k === i ? it.id : undefined} aria-hidden={k !== i}>
           <Cover item={it} eager={k === 0} />
@@ -377,6 +380,7 @@ function Carousel({ items, props, lang }) {
 // Pied de page
 // ======================================================================
 export function Footer({ go, data, now }) {
+  const install = useInstallPrompt();
   return (
     <footer className="footer">
       <div className="footer-inner">
@@ -386,6 +390,11 @@ export function Footer({ go, data, now }) {
             <span className="logo-text">Veille</span>
           </button>
           <p>L’actu tech du monde entier, triée et traduite en français, mise à jour toutes les 2 heures.</p>
+          {install && (
+            <button className="install" onClick={install}>
+              Installer l’app
+            </button>
+          )}
         </div>
         <nav>
           {TOPICS.map(([id, t]) => (
@@ -400,4 +409,110 @@ export function Footer({ go, data, now }) {
   );
 }
 
-export { catOf };
+
+// ======================================================================
+// Mobile : barre d'onglets en bas + feuille des sujets
+// ======================================================================
+export function MobileBar({ section, go, counts, favList, openPalette }) {
+  const [sheet, setSheet] = useState(false);
+  const isTopic = Boolean(CATEGORIES[section]);
+  const p = paletteOf(section);
+  const items = [
+    { id: 'home', label: 'Accueil', icon: <TopicIcon name="home" />, on: section === 'home', action: () => go('home') },
+    {
+      id: 'topics',
+      label: isTopic ? CATEGORIES[section].label : 'Sujets',
+      icon: <TopicIcon name={isTopic ? CATEGORIES[section].icon : 'sparkles'} />,
+      on: isTopic,
+      action: () => setSheet(true),
+    },
+    { id: 'search', label: 'Recherche', icon: <SearchIcon />, on: false, action: openPalette },
+    { id: 'favs', label: 'Favoris', icon: <StarIcon />, on: section === 'favs', action: () => go('favs'), badge: favList.length },
+  ];
+  return (
+    <>
+      <nav className="mobile-bar" style={{ '--c': p.from, '--c2': p.to, '--glow': p.glow }} aria-label="Navigation">
+        {items.map((it) => (
+          <button key={it.id} className={it.on ? 'on' : ''} onClick={it.action} aria-current={it.on ? 'page' : undefined}>
+            <span className="mb-icon">
+              {it.icon}
+              {it.badge > 0 && <b>{it.badge}</b>}
+            </span>
+            <span className="mb-label">{it.label}</span>
+          </button>
+        ))}
+      </nav>
+      {sheet && (
+        <TopicSheet
+          counts={counts}
+          section={section}
+          onPick={(id) => {
+            setSheet(false);
+            go(id);
+          }}
+          onClose={() => setSheet(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function TopicSheet({ counts, section, onPick, onClose }) {
+  const ref = useRef(null);
+  useScrollLock();
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  // glisser vers le bas pour fermer
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let y0 = null;
+    const start = (e) => (y0 = e.touches[0].clientY);
+    const move = (e) => {
+      if (y0 == null) return;
+      const dy = Math.max(0, e.touches[0].clientY - y0);
+      el.style.transform = `translateY(${dy}px)`;
+    };
+    const end = (e) => {
+      const dy = e.changedTouches[0].clientY - (y0 ?? 0);
+      y0 = null;
+      el.style.transform = '';
+      if (dy > 90) onClose();
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: true });
+    el.addEventListener('touchend', end, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+    };
+  }, [onClose]);
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" ref={ref} role="dialog" aria-modal="true" aria-label="Choisir un sujet" onClick={(e) => e.stopPropagation()}>
+        <span className="sheet-grip" aria-hidden />
+        <p className="sheet-title">Sujets</p>
+        {TOPICS.map(([id, t], i) => (
+          <button
+            key={id}
+            className={`sheet-row ${section === id ? 'on' : ''}`}
+            style={{ '--c': t.from, '--c2': t.to, '--glow': t.glow, '--d': `${i * 45}ms` }}
+            onClick={() => onPick(id)}
+          >
+            <span className="sheet-icon"><TopicIcon name={t.icon} /></span>
+            <span className="sheet-text">
+              <strong>{t.title}</strong>
+              <small>{t.desc}</small>
+            </span>
+            <span className="sheet-count">{counts[id] ?? 0}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

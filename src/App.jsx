@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, PAGE_SIZE, PERIODS, useStoredState } from './lib.js';
-import { nameCover, useReveal, useTilt, withTransition } from './motion.js';
-import { Background, BackToTop, CursorGlow, FavsPage, Footer, HomePage, Nav, ScrollProgress, TopicPage } from './Aurora.jsx';
+import { nameCover, revealInView, scrollToTop, useReveal, useSmoothScroll, useSwipe, useTilt, withTransition } from './motion.js';
+import { Background, BackToTop, CursorGlow, FavsPage, Footer, HomePage, MobileBar, Nav, ScrollProgress, TopicPage } from './Aurora.jsx';
 import Reader from './Reader.jsx';
 import SearchPalette from './SearchPalette.jsx';
 
 const DATA_URL = `${import.meta.env.BASE_URL}data/feed.json`;
+// Ordre des sections, pour le sens des transitions et les gestes
+const ORDER = ['home', ...Object.keys(CATEGORIES), 'favs'];
 const hashId = () => (location.hash.startsWith('#a-') ? location.hash.slice(3) : null);
 
 export default function App() {
@@ -15,6 +17,9 @@ export default function App() {
 
   // section : 'home' | 'favs' | id d'un sujet
   const [section, setSection] = useState('home');
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  const mainRef = useRef(null);
   const [sourceId, setSourceId] = useState('');
   const [period, setPeriod] = useStoredState('vt:period', '7j');
   const [unreadOnly, setUnreadOnly] = useStoredState('vt:unreadOnly', false);
@@ -100,12 +105,29 @@ export default function App() {
   }, [section, sourceId, period, unreadOnly]);
 
   const go = useCallback((s) => {
-    withTransition(() => {
-      setSection(s);
-      setSourceId('');
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const from = ORDER.indexOf(sectionRef.current);
+    const to = ORDER.indexOf(s);
+    if (from === to) return scrollToTop();
+    withTransition(
+      () => {
+        setSection(s);
+        setSourceId('');
+        scrollToTop(false); // la nouvelle page arrive en haut, l'ancienne glisse depuis sa position
+      },
+      { dir: to > from ? 'next' : 'prev', after: revealInView }
+    );
   }, []);
+
+  // Balayer l'écran (mobile) pour passer au sujet suivant / précédent
+  const swipeNext = useCallback(() => {
+    const i = ORDER.indexOf(sectionRef.current);
+    if (i < ORDER.length - 1) go(ORDER[i + 1]);
+  }, [go]);
+  const swipePrev = useCallback(() => {
+    const i = ORDER.indexOf(sectionRef.current);
+    if (i > 0) go(ORDER[i - 1]);
+  }, [go]);
+  useSwipe(mainRef, { onLeft: swipeNext, onRight: swipePrev, ignore: '.tiles, .ticker, .hero, .source-chips, .seg, .filters' });
 
   // ---------- Données ----------
   const items = data?.items ?? [];
@@ -120,8 +142,9 @@ export default function App() {
   const counts = useMemo(() => {
     const c = { unread: 0 };
     for (const it of recent) if (!readSet.has(it.id)) c.unread++;
+    for (const it of pool) c[it.category] = (c[it.category] ?? 0) + 1;
     return c;
-  }, [recent, readSet]);
+  }, [recent, pool, readSet]);
 
   const list = useMemo(() => {
     if (section === 'favs') return favList;
@@ -202,6 +225,7 @@ export default function App() {
 
   useReveal([section, visible, data, sourceId, period, unreadOnly]);
   useTilt();
+  useSmoothScroll();
 
   const ctx = {
     data, now, pool, list, counts, sources, favList, section, go, sourceId, setSourceId, period, setPeriod,
@@ -215,7 +239,7 @@ export default function App() {
       <ScrollProgress section={section} />
       <Nav section={section} go={go} counts={counts} favList={favList} lang={lang} setLang={setLang} openPalette={() => setPaletteOpen(true)} />
 
-      <main className="main">
+      <main className="main" ref={mainRef}>
         {error && (
           <div className="empty">
             <h3>Impossible de charger les articles</h3>
@@ -230,6 +254,7 @@ export default function App() {
 
       <Footer go={go} data={data} now={now} />
       <BackToTop />
+      <MobileBar section={section} go={go} counts={counts} favList={favList} openPalette={() => setPaletteOpen(true)} />
 
       {paletteOpen && <SearchPalette items={items} lang={lang} now={now} onOpen={open} go={go} onClose={() => setPaletteOpen(false)} />}
 

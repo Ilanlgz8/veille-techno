@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { catOf, gradient, longDate, texts } from './lib.js';
 import { ArrowLeft, ArrowRight, CloseIcon, ExternalIcon, StarIcon } from './Icons.jsx';
 import { Chip, Cover, SourceLabel, tint } from './Cards.jsx';
+import { useScrollLock, useSwipe } from './motion.js';
 
 /** Vue lecture : grande image, texte de l'article et lien vers l'original. */
 export default function Reader({ item, site, lang, setLang, isFav, onToggleFav, onClose, prev, next, onNavigate }) {
@@ -21,13 +22,9 @@ export default function Reader({ item, site, lang, setLang, isFav, onToggleFav, 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, onNavigate, prev, next]);
 
-  useEffect(() => {
-    const { overflow } = document.body.style;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = overflow;
-    };
-  }, []);
+  useScrollLock();
+  // Balayer pour passer à l'article suivant / précédent
+  useSwipe(panelRef, { onLeft: () => next && onNavigate(next), onRight: () => prev && onNavigate(prev), ignore: '.reader-bar' });
 
   useEffect(() => {
     panelRef.current?.scrollTo({ top: 0 });
@@ -36,7 +33,7 @@ export default function Reader({ item, site, lang, setLang, isFav, onToggleFav, 
 
   return (
     <div className="reader-backdrop" onClick={onClose}>
-      <div className="reader" role="dialog" aria-modal="true" aria-label={t.title} ref={panelRef} tabIndex={-1} onClick={(e) => e.stopPropagation()} style={tint(item)}>
+      <div className="reader" role="dialog" aria-modal="true" aria-label={t.title} ref={panelRef} tabIndex={-1} data-lenis-prevent onClick={(e) => e.stopPropagation()} style={tint(item)}>
         <div className="reader-media">
           <Cover item={item} className="reader-cover" eager />
           <div className="reader-shade" />

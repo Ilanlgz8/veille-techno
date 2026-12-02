@@ -19,7 +19,7 @@ const SUMMARY_LEN = 260;      // résumé des cartes
 const CONTENT_LEN = 1500;     // extrait affiché dans la vue lecture
 const FETCH_TIMEOUT = 20_000; // délai max par flux (ms)
 
-const ENRICH_MAX_PER_RUN = 150; // pages d'articles lues par passage
+const ENRICH_MAX_PER_RUN = 300; // pages d'articles lues par passage
 const ENRICH_PARALLEL = 6;
 const ENRICH_TIMEOUT = 10_000;
 
