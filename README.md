@@ -28,6 +28,18 @@ gh repo create veille-techno --public --source=. --push
 
 Ensuite, chaque commit de l'Action redéploie le site avec les nouveaux articles.
 
+## Traduction en français (DeepL, gratuit)
+
+Les articles des sources anglaises (`"lang": "en"` dans `sources.json`) sont traduits par l'Action avec l'API gratuite de DeepL (500 000 caractères / mois). Chaque article n'est traduit qu'une fois, et le script s'arrête à 450 000 caractères par mois par sécurité. Le bouton **FR / VO** du site permet de basculer entre la traduction et la version originale.
+
+1. Crée un compte **DeepL API Free** et copie ta clé (elle finit par `:fx`).
+2. Sur GitHub : **Settings → Secrets and variables → Actions → New repository secret**
+   - Name : `DEEPL_API_KEY`
+   - Secret : ta clé
+3. Relance l'Action.
+
+Sans clé, tout fonctionne quand même : les articles restent simplement en VO.
+
 ## Ajouter / retirer une source
 
 Édite `sources.json` :

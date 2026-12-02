@@ -15,6 +15,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # sécurité : jamais plus de 10 min
     steps:
       - uses: actions/checkout@v5
 
@@ -26,6 +27,8 @@ jobs:
       - run: npm ci
 
       - run: npm run fetch
+        env:
+          DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}
 
       - name: Commit si nouveaux articles
         run: |

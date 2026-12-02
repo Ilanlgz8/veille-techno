@@ -15,6 +15,7 @@ export default function App() {
   const [period, setPeriod] = useStoredState('vt:period', '7j');
   const [query, setQuery] = useState('');
   const [layout, setLayout] = useStoredState('vt:layout', 'grid');
+  const [lang, setLang] = useStoredState('vt:lang', 'fr'); // fr = traduction, vo = version originale
   const [visible, setVisible] = useState(PAGE_SIZE);
 
   // Données perso (navigateur)
@@ -95,7 +96,9 @@ export default function App() {
       .filter((it) => view !== 'unread' || !readSet.has(it.id))
       .filter((it) => category === 'all' || it.category === category)
       .filter((it) => !sourceId || it.sourceId === sourceId)
-      .filter((it) => !q || normalize(`${it.title} ${it.summary} ${it.source} ${CATEGORIES[it.category]?.label ?? ''}`).includes(q))
+      .filter((it) => !q || normalize(
+            `${it.title} ${it.summary} ${it.titleFr ?? ''} ${it.summaryFr ?? ''} ${it.source} ${CATEGORIES[it.category]?.label ?? ''}`
+          ).includes(q))
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [view, favList, inPeriod, readSet, category, sourceId, query]);
 
@@ -242,6 +245,14 @@ export default function App() {
               <button className="ghost" onClick={markAllRead} disabled={!filtered.length}>
                 ✓ Tout marquer lu
               </button>
+              <div className="segmented small" aria-label="Langue">
+                <button className={lang === 'fr' ? 'on' : ''} onClick={() => setLang('fr')} title="Articles traduits en français">
+                  FR
+                </button>
+                <button className={lang === 'vo' ? 'on' : ''} onClick={() => setLang('vo')} title="Version originale">
+                  VO
+                </button>
+              </div>
               <div className="segmented small" aria-label="Affichage">
                 <button className={layout === 'grid' ? 'on' : ''} onClick={() => setLayout('grid')} title="Grille">
                   ▦
@@ -269,6 +280,7 @@ export default function App() {
                 item={it}
                 index={i}
                 now={now}
+                lang={lang}
                 isRead={readSet.has(it.id)}
                 isFav={Boolean(favs[it.id])}
                 isNew={prevVisit > 0 && new Date(it.date).getTime() > prevVisit}
@@ -290,9 +302,12 @@ export default function App() {
   );
 }
 
-function Card({ item, index, now, isRead, isFav, isNew, onOpen, onToggleRead, onToggleFav }) {
+function Card({ item, index, now, lang, isRead, isFav, isNew, onOpen, onToggleRead, onToggleFav }) {
   const cat = CATEGORIES[item.category] ?? CATEGORIES.general;
   const [imgOk, setImgOk] = useState(Boolean(item.image));
+  const translated = lang === 'fr' && Boolean(item.titleFr);
+  const title = translated ? item.titleFr : item.title;
+  const summary = translated ? item.summaryFr ?? item.summary : item.summary;
 
   return (
     <article
@@ -309,16 +324,21 @@ function Card({ item, index, now, isRead, isFav, isNew, onOpen, onToggleRead, on
           <span className="tag">{cat.label}</span>
           <span className="src">{item.source}</span>
           {isNew && !isRead && <span className="new">NEW</span>}
+          {translated && (
+            <span className="tr" title={`Original : ${item.title}`}>
+              traduit
+            </span>
+          )}
           <time dateTime={item.date} title={new Date(item.date).toLocaleString('fr-FR')}>
             {timeAgo(item.date, now)}
           </time>
         </div>
 
         <a className="card-title" href={item.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.id)}>
-          {item.title}
+          {title}
         </a>
 
-        {item.summary && <p className="card-summary">{item.summary}</p>}
+        {summary && <p className="card-summary">{summary}</p>}
 
         <div className="card-actions">
           <button

@@ -207,6 +207,7 @@ kbd {
 }
 .src { color: var(--text); font-weight: 500; opacity: 0.85; }
 .new { font-family: var(--mono); font-size: 10px; font-weight: 600; color: #05070d; background: var(--cyan); padding: 2px 6px; border-radius: 5px; box-shadow: 0 0 12px rgba(62, 242, 255, 0.6); }
+.tr { font-family: var(--mono); font-size: 10px; color: var(--muted); padding: 1px 6px; border: 1px dashed rgba(125, 139, 163, 0.4); border-radius: 5px; cursor: help; }
 .card-meta time { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
 
 .card-title { font-size: 16.5px; font-weight: 600; line-height: 1.35; text-decoration: none; letter-spacing: -0.01em; }

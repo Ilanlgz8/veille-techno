@@ -1,4 +1,5 @@
-// Récupère tous les flux RSS de sources.json et écrit public/data/feed.json
+// Récupère tous les flux RSS de sources.json, traduit en français les articles anglais
+// (si DEEPL_API_KEY est défini) et écrit public/data/feed.json
 // Usage : npm run fetch
 import Parser from 'rss-parser';
 import { createHash } from 'node:crypto';
@@ -8,16 +9,24 @@ const ROOT = new URL('../', import.meta.url);
 const OUT_DIR = new URL('public/data/', ROOT);
 const OUT_FILE = new URL('feed.json', OUT_DIR);
 
-const MAX_PER_SOURCE = 25; // articles gardés par flux et par passage
-const MAX_AGE_DAYS = 30;   // historique conservé
-const MAX_ITEMS = 800;     // plafond total
+const MAX_PER_SOURCE = 25;    // articles gardés par flux et par passage
+const MAX_AGE_DAYS = 30;      // historique conservé
+const MAX_ITEMS = 800;        // plafond total
 const SUMMARY_LEN = 260;
+const FETCH_TIMEOUT = 20_000; // délai max par flux (ms)
+
+// Traduction DeepL (offre gratuite : 500 000 caractères / mois)
+const DEEPL_KEY = process.env.DEEPL_API_KEY?.trim();
+const DEEPL_URL = process.env.DEEPL_API_URL || (DEEPL_KEY?.endsWith(':fx')
+  ? 'https://api-free.deepl.com/v2/translate'
+  : 'https://api.deepl.com/v2/translate');
+const MONTHLY_BUDGET = 450_000; // marge de sécurité sous les 500 000
+const BATCH = 40;               // textes par requête (DeepL accepte 50 max)
 
 const sources = JSON.parse(await readFile(new URL('sources.json', ROOT), 'utf8'));
+const sourceById = new Map(sources.map((s) => [s.id, s]));
 
 const parser = new Parser({
-  timeout: 15000,
-  headers: { 'User-Agent': 'VeilleTechno/1.0 (lecteur RSS personnel)' },
   customFields: {
     item: [
       ['media:content', 'mediaContent', { keepArray: true }],
@@ -52,7 +61,17 @@ function findImage(item) {
 }
 
 async function fetchSource(src) {
-  const feed = await parser.parseURL(src.url);
+  // fetch natif + AbortSignal : la connexion est vraiment coupée en cas de lenteur
+  const res = await fetch(src.url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (compatible; VeilleTechno/1.0; lecteur RSS personnel)',
+      Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+    },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const feed = await parser.parseString(await res.text());
+
   return (feed.items ?? []).slice(0, MAX_PER_SOURCE).flatMap((item) => {
     const link = item.link ?? item.guid;
     if (!link || !item.title) return [];
@@ -64,6 +83,7 @@ async function fetchSource(src) {
       sourceId: src.id,
       source: src.name,
       category: src.category,
+      lang: src.lang ?? 'en',
       date: isNaN(date) ? new Date().toISOString() : date.toISOString(),
       summary: cleanText(item.contentSnippet ?? item.summary ?? item.content ?? ''),
       image: findImage(item),
@@ -71,7 +91,54 @@ async function fetchSource(src) {
   });
 }
 
-// Ancien fichier (pour garder l'historique même quand un article sort du flux)
+async function deepl(texts) {
+  const res = await fetch(DEEPL_URL, {
+    method: 'POST',
+    headers: { Authorization: `DeepL-Auth-Key ${DEEPL_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: texts, target_lang: 'FR' }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (res.status === 456) throw new Error('quota DeepL atteint');
+  if (!res.ok) throw new Error(`DeepL HTTP ${res.status}`);
+  const data = await res.json();
+  return data.translations.map((t) => t.text);
+}
+
+/** Traduit les articles anglais pas encore traduits, du plus récent au plus ancien. */
+async function translate(items, usage) {
+  const todo = items.filter((it) => it.lang !== 'fr' && !it.titleFr);
+  if (!todo.length) return console.log('Traduction : rien de nouveau.');
+  if (!DEEPL_KEY) return console.log(`Traduction ignorée (pas de DEEPL_API_KEY) : ${todo.length} articles en VO.`);
+
+  let done = 0;
+  for (let i = 0; i < todo.length; i += BATCH / 2) {
+    const chunk = todo.slice(i, i + BATCH / 2);
+    const texts = chunk.flatMap((it) => (it.summary ? [it.title, it.summary] : [it.title]));
+    const chars = texts.reduce((n, t) => n + t.length, 0);
+    if (usage.chars + chars > MONTHLY_BUDGET) {
+      console.log(`Traduction : budget mensuel atteint (${usage.chars} caractères).`);
+      break;
+    }
+    try {
+      const out = await deepl(texts);
+      let k = 0;
+      for (const it of chunk) {
+        it.titleFr = out[k++];
+        if (it.summary) it.summaryFr = out[k++];
+      }
+      usage.chars += chars;
+      done += chunk.length;
+    } catch (e) {
+      console.log(`Traduction interrompue : ${e.message}`);
+      break;
+    }
+  }
+  console.log(`Traduction : ${done} articles traduits (${usage.chars} caractères ce mois-ci).`);
+}
+
+// ---------- Programme ----------
+
+// Ancien fichier : garde l'historique et les traductions déjà payées en caractères
 let previous = { items: [] };
 try {
   previous = JSON.parse(await readFile(OUT_FILE, 'utf8'));
@@ -92,15 +159,33 @@ if (sourceStatus.every((s) => !s.ok)) {
   process.exit(1);
 }
 
-const limit = Date.now() - MAX_AGE_DAYS * 864e5;
 const byId = new Map();
-for (const item of previous.items ?? []) byId.set(item.id, item);
-for (const r of results) if (r.status === 'fulfilled') for (const item of r.value) byId.set(item.id, item);
+for (const item of previous.items ?? []) {
+  byId.set(item.id, { ...item, lang: item.lang ?? sourceById.get(item.sourceId)?.lang ?? 'en' });
+}
+for (const r of results) {
+  if (r.status !== 'fulfilled') continue;
+  for (const item of r.value) {
+    const old = byId.get(item.id);
+    // on garde la traduction si le texte d'origine n'a pas changé
+    if (old?.titleFr && old.title === item.title) {
+      item.titleFr = old.titleFr;
+      if (old.summaryFr && old.summary === item.summary) item.summaryFr = old.summaryFr;
+      else if (item.summary) delete item.titleFr; // résumé modifié : on retraduit les deux
+    }
+    byId.set(item.id, item);
+  }
+}
 
+const limit = Date.now() - MAX_AGE_DAYS * 864e5;
 const items = [...byId.values()]
   .filter((it) => new Date(it.date).getTime() >= limit && new Date(it.date).getTime() <= Date.now() + 864e5)
   .sort((a, b) => b.date.localeCompare(a.date))
   .slice(0, MAX_ITEMS);
+
+const month = new Date().toISOString().slice(0, 7);
+const usage = previous.translation?.month === month ? { ...previous.translation } : { month, chars: 0 };
+await translate(items, usage);
 
 // N'écrit le fichier que si quelque chose a changé (évite un commit + un déploiement inutiles)
 const same =
@@ -111,6 +196,11 @@ if (same) {
   console.log('Rien de nouveau.');
 } else {
   await mkdir(OUT_DIR, { recursive: true });
-  await writeFile(OUT_FILE, JSON.stringify({ generatedAt: new Date().toISOString(), demo: false, sources: sourceStatus, items }));
+  await writeFile(
+    OUT_FILE,
+    JSON.stringify({ generatedAt: new Date().toISOString(), demo: false, translation: usage, sources: sourceStatus, items })
+  );
   console.log(`→ ${items.length} articles écrits dans public/data/feed.json`);
 }
+
+process.exit(0); // ferme toute connexion restée ouverte
