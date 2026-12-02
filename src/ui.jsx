@@ -1,9 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-/** Onglets avec un indicateur qui glisse sous l'onglet actif. */
+/**
+ * Onglets avec deux pastilles :
+ * - une pastille colorée qui glisse sous l'onglet actif
+ * - une pastille légère qui suit la souris au survol
+ */
 export function SlidingTabs({ tabs, active, onChange, className = '' }) {
   const wrap = useRef(null);
   const [ind, setInd] = useState({ left: 0, width: 0, bg: '' });
+  const [hover, setHover] = useState(null);
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -15,16 +20,35 @@ export function SlidingTabs({ tabs, active, onChange, className = '' }) {
     };
     measure();
     const ro = new ResizeObserver(measure);
-    if (wrap.current) ro.observe(wrap.current);
+    if (wrap.current) {
+      ro.observe(wrap.current);
+      wrap.current.querySelectorAll('[data-tab]').forEach((b) => ro.observe(b));
+    }
     document.fonts?.ready.then(measure);
     return () => ro.disconnect();
   }, [active, tabs]);
 
+  const onEnter = (e) => {
+    const el = e.currentTarget;
+    setHover({ left: el.offsetLeft, width: el.offsetWidth });
+  };
+
   return (
-    <div className={`stabs ${className}`} ref={wrap} role="tablist">
+    <div className={`stabs ${hover ? 'hovering' : ''} ${className}`} ref={wrap} role="tablist" onMouseLeave={() => setHover(null)}>
+      <span className="stabs-hover" style={hover ? { transform: `translateX(${hover.left}px)`, width: hover.width } : undefined} aria-hidden />
       <span className="stabs-ind" style={{ transform: `translateX(${ind.left}px)`, width: ind.width, background: ind.bg || undefined }} aria-hidden />
       {tabs.map((t) => (
-        <button key={t.id} data-tab={t.id} role="tab" aria-selected={active === t.id} className={active === t.id ? 'on' : ''} onClick={() => onChange(t.id)}>
+        <button
+          key={t.id}
+          data-tab={t.id}
+          role="tab"
+          title={t.label}
+          aria-label={t.label}
+          aria-selected={active === t.id}
+          className={active === t.id ? 'on' : ''}
+          onClick={() => onChange(t.id)}
+          onMouseEnter={onEnter}
+        >
           {t.icon}
           <span>{t.label}</span>
           {t.count > 0 && <small>{t.count}</small>}

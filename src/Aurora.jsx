@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CATEGORIES, FAVS, HOME, PAGE_SIZE, PERIODS, catOf, gradient, greeting, shortTime, texts, timeAgo } from './lib.js';
-import { ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BoltIcon, EyeOffIcon, SearchIcon, StarIcon, TopicIcon } from './Icons.jsx';
+import { ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BoltIcon, DownloadIcon, EyeOffIcon, SearchIcon, SlidersIcon, StarIcon, TopicIcon } from './Icons.jsx';
 import { Card, Chip, Cover, Feature, Mini, SourceLabel, tint } from './Cards.jsx';
 import { Counter, SlidingTabs } from './ui.jsx';
 import { scrollToTop, useInstallPrompt, useScrollLock, useSwipe } from './motion.js';
@@ -65,16 +65,43 @@ export function BackToTop() {
 }
 
 // ======================================================================
-// Navigation
+// Navigation : se réduit puis se cache quand on descend, revient quand on remonte
 // ======================================================================
-export function Nav({ section, go, counts, favList, lang, setLang, openPalette }) {
+export function Nav({ section, go, counts, favList, lang, setLang, openPalette, period, setPeriod, unreadOnly, setUnreadOnly }) {
+  const [mode, setMode] = useState('top'); // top | compact | hidden
+  const [menu, setMenu] = useState(false);
+
+  useEffect(() => {
+    let last = scrollY;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const y = scrollY;
+        const dy = y - last;
+        if (y < 40) setMode('top');
+        else if (dy > 4 && y > 260) setMode('hidden');
+        else if (dy < -4) setMode('compact');
+        else if (y >= 40) setMode((m) => (m === 'top' ? 'compact' : m));
+        last = y;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
   const tabs = [
     { id: 'home', label: 'Pour toi', icon: <TopicIcon name="home" />, bg: gradient(HOME, 120) },
     ...TOPICS.map(([id, t]) => ({ id, label: t.label, icon: <TopicIcon name={t.icon} />, bg: gradient(t, 120) })),
     { id: 'favs', label: 'Favoris', icon: <StarIcon />, count: favList.length, bg: gradient(FAVS, 120) },
   ];
+  const shown = menu ? (mode === 'top' ? 'top' : 'compact') : mode;
+
   return (
-    <header className="nav" style={{ '--glow': paletteOf(section).glow }}>
+    <header className={`nav ${shown}`} style={{ '--glow': paletteOf(section).glow }} onFocusCapture={() => mode === 'hidden' && setMode('compact')}>
       <button className="logo" onClick={() => go('home')} aria-label="Accueil">
         <span className="logo-mark">V</span>
         <span className="logo-text">Veille</span>
@@ -85,12 +112,80 @@ export function Nav({ section, go, counts, favList, lang, setLang, openPalette }
         <span>Rechercher</span>
         <kbd>/</kbd>
       </button>
-      <div className="lang" role="group" aria-label="Langue">
-        <button className={lang === 'fr' ? 'on' : ''} onClick={() => setLang('fr')} title="Articles traduits en français">FR</button>
-        <button className={lang === 'vo' ? 'on' : ''} onClick={() => setLang('vo')} title="Version originale">VO</button>
-      </div>
-      <span className="nav-unread" title="Articles non lus sur la période"><b><Counter value={counts.unread} /></b> non lus</span>
+      <NavMenu
+        open={menu}
+        setOpen={setMenu}
+        counts={counts}
+        lang={lang}
+        setLang={setLang}
+        period={period}
+        setPeriod={setPeriod}
+        unreadOnly={unreadOnly}
+        setUnreadOnly={setUnreadOnly}
+      />
     </header>
+  );
+}
+
+/** Menu des réglages : langue, période, non lus, installation. */
+function NavMenu({ open, setOpen, counts, lang, setLang, period, setPeriod, unreadOnly, setUnreadOnly }) {
+  const ref = useRef(null);
+  const install = useInstallPrompt();
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => !ref.current?.contains(e.target) && setOpen(false);
+    const onKey = (e) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, setOpen]);
+
+  const label = PERIODS.find((p) => p.id === period)?.label ?? '';
+  return (
+    <div className="menu-wrap" ref={ref}>
+      <button className={`menu-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="dialog" aria-label="Réglages">
+        <SlidersIcon />
+        {counts.unread > 0 && <b>{counts.unread > 99 ? '99+' : counts.unread}</b>}
+      </button>
+      {open && (
+        <div className="menu" role="dialog" aria-label="Réglages">
+          <div className="menu-head">
+            <strong><Counter value={counts.unread} /></strong>
+            <span>articles non lus<br /><small>sur {label}</small></span>
+          </div>
+
+          <p className="menu-label">Langue des articles</p>
+          <div className="menu-seg">
+            <button className={lang === 'fr' ? 'on' : ''} onClick={() => setLang('fr')}>Français</button>
+            <button className={lang === 'vo' ? 'on' : ''} onClick={() => setLang('vo')}>Version originale</button>
+          </div>
+
+          <p className="menu-label">Période</p>
+          <div className="menu-seg">
+            {PERIODS.map((p) => (
+              <button key={p.id} className={period === p.id ? 'on' : ''} onClick={() => setPeriod(p.id)}>{p.label}</button>
+            ))}
+          </div>
+
+          <button className={`menu-switch ${unreadOnly ? 'on' : ''}`} onClick={() => setUnreadOnly(!unreadOnly)} role="switch" aria-checked={unreadOnly}>
+            <EyeOffIcon />
+            <span>Non lus uniquement</span>
+            <i aria-hidden />
+          </button>
+
+          {install && (
+            <button className="menu-install" onClick={install}>
+              <DownloadIcon /> Installer l’app
+            </button>
+          )}
+          <p className="menu-tip"><kbd>/</kbd> ou <kbd>⌘K</kbd> pour rechercher</p>
+        </div>
+      )}
+    </div>
   );
 }
 

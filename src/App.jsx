@@ -237,7 +237,19 @@ export default function App() {
       <Background section={section} />
       <CursorGlow section={section} />
       <ScrollProgress section={section} />
-      <Nav section={section} go={go} counts={counts} favList={favList} lang={lang} setLang={setLang} openPalette={() => setPaletteOpen(true)} />
+      <Nav
+        section={section}
+        go={go}
+        counts={counts}
+        favList={favList}
+        lang={lang}
+        setLang={setLang}
+        period={period}
+        setPeriod={setPeriod}
+        unreadOnly={unreadOnly}
+        setUnreadOnly={setUnreadOnly}
+        openPalette={() => setPaletteOpen(true)}
+      />
 
       <main className="main" ref={mainRef}>
         {error && (
