@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, PAGE_SIZE, PERIODS, useStoredState } from './lib.js';
-import { nameCover, revealInView, scrollToTop, useReveal, useSmoothScroll, useSwipe, useTilt, withTransition } from './motion.js';
+import { revealInView, scrollToTop, useReveal, useSmoothScroll, useSwipe, useTilt, withTransition } from './motion.js';
 import { Background, BackToTop, CursorGlow, FavsPage, Footer, HomePage, MobileBar, Nav, ScrollProgress, TopicPage } from './Aurora.jsx';
 import Reader from './Reader.jsx';
 import SearchPalette from './SearchPalette.jsx';
@@ -38,6 +38,8 @@ export default function App() {
   });
 
   const [openId, setOpenId] = useState(hashId);
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef(0);
   const openIdRef = useRef(openId);
   openIdRef.current = openId;
   const pushedRef = useRef(false);
@@ -64,20 +66,25 @@ export default function App() {
     return () => clearInterval(t);
   }, []);
 
-  // ---------- Lecture d'un article (morphing de l'image) ----------
+  // ---------- Lecture d'un article : le panneau glisse, la page recule derrière ----------
   const showArticle = useCallback((id) => {
     const current = openIdRef.current;
-    if (id === current) return;
-    if (id && !current) {
-      let card = null;
-      withTransition(() => setOpenId(id), {
-        before: () => (card = nameCover(id)),
-        after: () => card && (card.style.viewTransitionName = ''),
-      });
-    } else if (!id && current) {
-      withTransition(() => setOpenId(null), { after: () => nameCover(current) });
-    } else {
-      withTransition(() => setOpenId(id));
+    clearTimeout(closeTimer.current);
+    if (id === current) {
+      setClosing(false); // rouvert pendant la fermeture : on annule la sortie
+      return;
+    }
+    if (id) {
+      if (!current) document.documentElement.style.setProperty('--sy', `${window.scrollY}px`);
+      setClosing(false);
+      setOpenId(id);
+    } else if (current) {
+      // on joue l'animation de sortie, puis on retire le panneau
+      setClosing(true);
+      closeTimer.current = setTimeout(() => {
+        setOpenId(null);
+        setClosing(false);
+      }, 380);
     }
   }, []);
 
@@ -233,7 +240,7 @@ export default function App() {
   };
 
   return (
-    <div className="app">
+    <div className={`app ${openItem && !closing ? 'reading' : ''}`}>
       <Background section={section} />
       <CursorGlow section={section} />
       <ScrollProgress section={section} />
@@ -282,6 +289,7 @@ export default function App() {
           prev={prev}
           next={next}
           onNavigate={open}
+          closing={closing}
         />
       )}
     </div>

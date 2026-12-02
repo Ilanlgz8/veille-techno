@@ -23,17 +23,11 @@
 .stabs button small { font-size: 11.5px; opacity: 0.7; }
 .stabs-ind { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; transition: transform 0.55s var(--spring), width 0.55s var(--spring), background 0.4s; }
 
-/* Morphing carte → lecture (navigateurs compatibles : Chrome, Edge, Safari 18+) */
-.reader-cover { view-transition-name: vt-cover; }
-::view-transition-group(vt-cover) { animation-duration: 0.55s; animation-timing-function: var(--ease); z-index: 60; }
-::view-transition-old(vt-cover), ::view-transition-new(vt-cover) { width: 100%; height: 100%; object-fit: cover; animation-duration: 0.55s; }
+/* Fondu par défaut des transitions de page */
 ::view-transition-old(root) { animation: 0.28s var(--ease) both vt-out; }
 ::view-transition-new(root) { animation: 0.42s var(--ease) both vt-in; }
-@keyframes vt-out { to { opacity: 0; filter: blur(4px); } }
-@keyframes vt-in { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } }
-@supports (view-transition-name: a) {
-  .reader, .reader-backdrop { animation: none; }
-}
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
 
 
 @media (prefers-reduced-motion: reduce) {
@@ -55,3 +49,7 @@ html[data-vt-dir='prev']::view-transition-new(root) { animation: 0.55s var(--eas
 @keyframes slide-in-left { from { opacity: 0; transform: translateX(-90px) scale(0.98); filter: blur(3px); } }
 /* Pendant le glissement, la page entrante n'a pas besoin de sa propre animation d'arrivée */
 html[data-vt-dir] .intro, html[data-vt-dir] .topic-hero, html[data-vt-dir] .topic-hero-icon { animation: none; }
+
+/* Quand une fenêtre est ouverte, Lenis est mis en pause : on garde la position de la page
+   (le blocage est fait par body { overflow: hidden }, sans remettre la page en haut) */
+html.lenis.lenis-stopped { overflow: visible !important; }

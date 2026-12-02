@@ -16,7 +16,11 @@ export function SlidingTabs({ tabs, active, onChange, className = '' }) {
       if (!el) return setInd((s) => ({ ...s, width: 0 }));
       const tab = tabs.find((t) => t.id === active);
       setInd({ left: el.offsetLeft, width: el.offsetWidth, bg: tab?.bg ?? '' });
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+      // garde l'onglet actif visible en ne faisant défiler QUE les onglets (jamais la page)
+      const w = wrap.current;
+      if (w && w.scrollWidth > w.clientWidth) {
+        w.scrollTo({ left: el.offsetLeft - (w.clientWidth - el.offsetWidth) / 2, behavior: 'smooth' });
+      }
     };
     measure();
     const ro = new ResizeObserver(measure);
