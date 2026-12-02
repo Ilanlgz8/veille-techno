@@ -46,6 +46,27 @@ Les articles des sources anglaises (`"lang": "en"` dans `sources.json`) sont tra
 Catégories possibles : `web`, `ia`, `mobile`, `securite`, `general`.
 Un flux en panne n'empêche pas les autres : il apparaît en rouge (« off ») dans la liste des sources, et le log de l'Action indique l'erreur.
 
+## Onglet « Alertes » (mes alertes Google)
+
+Onglet séparé du reste du site : il affiche les articles de mes alertes Google, rangés par axe.
+
+- **Récupération** : `scripts/fetch-alerts.mjs` → `public/data/alerts.json` (fichier à part, le flux principal n'est pas touché)
+- **Automatisation** : `.github/workflows/fetch-alerts.yml`, toutes les 2 h (décalée de 30 min par rapport à la veille principale)
+- **Front** : `src/Alertes.jsx` + `src/alertes.css` (état « lu » séparé : `vt:alertes:read`)
+
+Les adresses RSS des alertes ne sont **jamais dans le dépôt** (il est public) :
+
+- **Sur GitHub** : **Settings → Secrets and variables → Actions → New repository secret** → Name `ALERT_FEEDS`, Secret = le contenu de `alerts.local.json`
+- **En local** : fichier `alerts.local.json` (ignoré par git), puis `npm run fetch:alerts`
+
+Format :
+
+```json
+[{ "id": "ia", "name": "IA", "url": "https://www.google.com/alerts/feeds/…" }]
+```
+
+Ajouter un axe : crée l'alerte sur Google Alertes avec **Envoyer à → Flux RSS**, ajoute une ligne dans `alerts.local.json`, puis remets à jour le secret `ALERT_FEEDS`. La couleur de chaque axe se règle dans `AXE_COLORS` (`src/Alertes.jsx`).
+
 ## Raccourcis
 
 - `/` : rechercher

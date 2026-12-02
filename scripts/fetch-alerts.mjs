@@ -1,0 +1,155 @@
+// Onglet « Alertes » : récupère les flux RSS de tes alertes Google et écrit public/data/alerts.json
+// Totalement séparé de fetch-feeds.mjs (autre fichier de données, autre Action).
+//
+// Les adresses des flux ne sont JAMAIS dans le dépôt :
+//   - sur GitHub : secret ALERT_FEEDS (voir README)
+//   - en local   : fichier alerts.local.json (ignoré par git)
+// Format : [{ "id": "ia", "name": "IA", "url": "https://www.google.com/alerts/feeds/..." }, ...]
+//
+// Usage : npm run fetch:alerts
+import Parser from 'rss-parser';
+import { createHash } from 'node:crypto';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+
+const ROOT = new URL('../', import.meta.url);
+const OUT_DIR = new URL('public/data/', ROOT);
+const OUT_FILE = new URL('alerts.json', OUT_DIR);
+const LOCAL_FILE = new URL('alerts.local.json', ROOT);
+
+const MAX_AGE_DAYS = 30;     // historique conservé
+const MAX_PER_AXE = 100;     // plafond par alerte
+const FETCH_TIMEOUT = 20_000;
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
+
+// ---------- Liste des alertes ----------
+
+async function loadFeeds() {
+  const env = process.env.ALERT_FEEDS?.trim();
+  if (env) return JSON.parse(env);
+  try {
+    return JSON.parse(await readFile(LOCAL_FILE, 'utf8'));
+  } catch {
+    console.error('Aucune alerte : définis le secret ALERT_FEEDS (GitHub) ou crée alerts.local.json (local).');
+    process.exit(1);
+  }
+}
+
+// ---------- Texte ----------
+
+const hash = (s) => createHash('sha1').update(s).digest('hex').slice(0, 12);
+
+function decodeEntities(s = '') {
+  return s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+// Google Alertes met les mots-clés en <b> et encode le HTML : on nettoie deux fois
+const clean = (html = '') =>
+  decodeEntities(
+    decodeEntities(html)
+      .replace(/<\/?(b|i|em|strong|sup|sub|span)\b[^>]*>/gi, '') // balises dans le texte : sans espace
+      .replace(/<[^>]*>/g, ' ')
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Le lien d'une alerte passe par google.com/url?url=… : on garde la vraie adresse. */
+function realLink(link) {
+  try {
+    const u = new URL(link);
+    if (u.hostname.endsWith('google.com') && u.pathname === '/url') return u.searchParams.get('url') || link;
+  } catch { /* lien invalide */ }
+  return link;
+}
+
+const hostOf = (link) => {
+  try {
+    return new URL(link).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
+
+// ---------- Récupération ----------
+
+const parser = new Parser();
+
+async function fetchAlert(feed) {
+  const res = await fetch(feed.url, {
+    headers: { 'User-Agent': UA, Accept: 'application/atom+xml, application/xml, text/xml, */*' },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const parsed = await parser.parseString(await res.text());
+
+  return (parsed.items ?? []).flatMap((item) => {
+    const link = realLink(item.link ?? '');
+    const title = clean(item.title);
+    if (!link || !title) return [];
+    const date = new Date(item.isoDate ?? item.pubDate ?? Date.now());
+    const site = hostOf(link);
+    return [{
+      id: hash(`${feed.id}|${link}`),
+      axe: feed.id,
+      title,
+      link,
+      site,
+      summary: clean(item.content ?? item.contentSnippet ?? item.summary ?? ''),
+      date: isNaN(date) ? new Date().toISOString() : date.toISOString(),
+    }];
+  });
+}
+
+// ---------- Programme ----------
+
+const feeds = await loadFeeds();
+
+let previous = { items: [] };
+try {
+  previous = JSON.parse(await readFile(OUT_FILE, 'utf8'));
+} catch { /* premier lancement */ }
+
+const results = await Promise.allSettled(feeds.map(fetchAlert));
+
+const axes = feeds.map((f, i) => {
+  const r = results[i];
+  const ok = r.status === 'fulfilled';
+  console.log(`${ok ? '✓' : '✗'} ${f.name.padEnd(26)} ${ok ? `${r.value.length} articles` : r.reason?.message}`);
+  return { id: f.id, name: f.name, ok };
+});
+
+if (axes.every((a) => !a.ok)) {
+  console.error('Aucune alerte récupérée : fichier non modifié.');
+  process.exit(1);
+}
+
+// Fusion avec l'historique (Google ne garde que les derniers résultats dans le flux)
+const byId = new Map((previous.items ?? []).map((it) => [it.id, it]));
+for (const r of results) if (r.status === 'fulfilled') for (const it of r.value) byId.set(it.id, it);
+
+const ids = new Set(feeds.map((f) => f.id));
+const limit = Date.now() - MAX_AGE_DAYS * 864e5;
+const perAxe = {};
+const items = [...byId.values()]
+  .filter((it) => ids.has(it.axe) && new Date(it.date).getTime() >= limit)
+  .sort((a, b) => b.date.localeCompare(a.date))
+  .filter((it) => (perAxe[it.axe] = (perAxe[it.axe] ?? 0) + 1) <= MAX_PER_AXE);
+
+for (const a of axes) a.count = items.filter((it) => it.axe === a.id).length;
+
+if (JSON.stringify(items) === JSON.stringify(previous.items) && JSON.stringify(axes) === JSON.stringify(previous.axes)) {
+  console.log('Rien de nouveau.');
+} else {
+  await mkdir(OUT_DIR, { recursive: true });
+  await writeFile(OUT_FILE, JSON.stringify({ generatedAt: new Date().toISOString(), axes, items }));
+  console.log(`→ ${items.length} articles écrits dans public/data/alerts.json`);
+}
+
+process.exit(0);

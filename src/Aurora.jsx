@@ -4,9 +4,10 @@ import { ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BoltIcon, DownloadIcon, E
 import { Card, Chip, Cover, Feature, Mini, SourceLabel, tint } from './Cards.jsx';
 import { Counter, SlidingTabs } from './ui.jsx';
 import { scrollToTop, useInstallPrompt, useScrollLock, useSwipe } from './motion.js';
+import { ALERTES, BellIcon } from './Alertes.jsx';
 
 const TOPICS = Object.entries(CATEGORIES);
-export const paletteOf = (section) => CATEGORIES[section] ?? (section === 'favs' ? FAVS : HOME);
+export const paletteOf = (section) => CATEGORIES[section] ?? (section === 'favs' ? FAVS : section === 'alertes' ? ALERTES : HOME);
 
 // ======================================================================
 // Décor : fond aurore aux couleurs de la section, lueur souris, progression
@@ -97,6 +98,7 @@ export function Nav({ section, go, counts, favList, lang, setLang, openPalette, 
     { id: 'home', label: 'Pour toi', icon: <TopicIcon name="home" />, bg: gradient(HOME, 120) },
     ...TOPICS.map(([id, t]) => ({ id, label: t.label, icon: <TopicIcon name={t.icon} />, bg: gradient(t, 120) })),
     { id: 'favs', label: 'Favoris', icon: <StarIcon />, count: favList.length, bg: gradient(FAVS, 120) },
+    { id: 'alertes', label: 'Alertes', icon: <BellIcon />, bg: gradient(ALERTES, 120) },
   ];
   const shown = menu ? (mode === 'top' ? 'top' : 'compact') : mode;
 
@@ -523,6 +525,7 @@ export function MobileBar({ section, go, counts, favList, openPalette }) {
     },
     { id: 'search', label: 'Recherche', icon: <SearchIcon />, on: false, action: openPalette },
     { id: 'favs', label: 'Favoris', icon: <StarIcon />, on: section === 'favs', action: () => go('favs'), badge: favList.length },
+    { id: 'alertes', label: 'Alertes', icon: <BellIcon />, on: section === 'alertes', action: () => go('alertes') },
   ];
   return (
     <>

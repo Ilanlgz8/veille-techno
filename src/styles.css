@@ -573,7 +573,7 @@ button.on .bar span { width: 100%; }
 
 /* ---------- Responsive ---------- */
 /* Écran moyen : les onglets inactifs n'affichent que leur icône, tout tient sur une ligne */
-@media (max-width: 1260px) {
+@media (max-width: 1340px) {
   .nav-tabs button:not(.on) > span, .nav-tabs button:not(.on) > small { display: none; }
   .nav-tabs button:not(.on) { padding-left: 12px; padding-right: 12px; }
 }
@@ -655,7 +655,7 @@ button.on .bar span { width: 100%; }
   .menu { width: min(320px, calc(100vw - 28px)); right: -2px; }
   .mobile-bar {
     position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 45;
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px; border-radius: 24px;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px; border-radius: 24px;
     background: rgba(11, 12, 26, 0.94); border: 1px solid var(--line-2);
     box-shadow: 0 20px 50px -20px #000, 0 0 40px -20px var(--glow);
   }

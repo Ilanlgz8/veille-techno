@@ -51,7 +51,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request, './index.html'));
-  } else if (url.pathname.endsWith('/data/feed.json')) {
+  } else if (url.pathname.endsWith('/data/feed.json') || url.pathname.endsWith('/data/alerts.json')) {
     event.respondWith(networkFirst(new Request(url.pathname)));
   } else if (url.pathname.includes('/assets/')) {
     event.respondWith(cacheFirst(request)); // fichiers versionnés par Vite : ne changent jamais

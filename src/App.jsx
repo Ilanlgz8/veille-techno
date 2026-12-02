@@ -4,10 +4,11 @@ import { revealInView, scrollToTop, useReveal, useSmoothScroll, useSwipe, useTil
 import { Background, BackToTop, CursorGlow, FavsPage, Footer, HomePage, MobileBar, Nav, ScrollProgress, TopicPage } from './Aurora.jsx';
 import Reader from './Reader.jsx';
 import SearchPalette from './SearchPalette.jsx';
+import { AlertesPage } from './Alertes.jsx';
 
 const DATA_URL = `${import.meta.env.BASE_URL}data/feed.json`;
 // Ordre des sections, pour le sens des transitions et les gestes
-const ORDER = ['home', ...Object.keys(CATEGORIES), 'favs'];
+const ORDER = ['home', ...Object.keys(CATEGORIES), 'favs', 'alertes'];
 const hashId = () => (location.hash.startsWith('#a-') ? location.hash.slice(3) : null);
 
 export default function App() {
@@ -265,10 +266,11 @@ export default function App() {
             <p>({error})</p>
           </div>
         )}
-        {!data && !error && <div className="loader" aria-label="Chargement"><span /><span /><span /></div>}
+        {!data && !error && section !== 'alertes' && <div className="loader" aria-label="Chargement"><span /><span /><span /></div>}
         {data && section === 'home' && <HomePage {...ctx} />}
         {data && CATEGORIES[section] && <TopicPage {...ctx} />}
         {data && section === 'favs' && <FavsPage {...ctx} />}
+        {section === 'alertes' && <AlertesPage now={now} />}
       </main>
 
       <Footer go={go} data={data} now={now} />
