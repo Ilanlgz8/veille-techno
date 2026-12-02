@@ -1,10 +1,13 @@
-// Onglet « Alertes » : récupère les flux RSS de tes alertes Google et écrit public/data/alerts.json
+// Onglet « Mes alertes » : récupère les flux RSS de tes alertes Google et écrit public/data/alerts.json
 // Totalement séparé de fetch-feeds.mjs (autre fichier de données, autre Action).
 //
 // Les adresses des flux ne sont JAMAIS dans le dépôt :
 //   - sur GitHub : secret ALERT_FEEDS (voir README)
 //   - en local   : fichier alerts.local.json (ignoré par git)
 // Format : [{ "id": "ia", "name": "IA", "url": "https://www.google.com/alerts/feeds/..." }, ...]
+//
+// Google Alertes ne fournit pas d'image : le script lit la page de chaque nouvel article
+// (une seule fois) pour récupérer son image de partage (og:image).
 //
 // Usage : npm run fetch:alerts
 import Parser from 'rss-parser';
@@ -19,6 +22,11 @@ const LOCAL_FILE = new URL('alerts.local.json', ROOT);
 const MAX_AGE_DAYS = 30;     // historique conservé
 const MAX_PER_AXE = 100;     // plafond par alerte
 const FETCH_TIMEOUT = 20_000;
+
+const IMAGE_MAX_PER_RUN = 200; // pages d'articles lues par passage (le reste au suivant)
+const IMAGE_PARALLEL = 8;
+const IMAGE_TIMEOUT = 8_000;
+
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
 
 // ---------- Liste des alertes ----------
@@ -77,7 +85,7 @@ const hostOf = (link) => {
   }
 };
 
-// ---------- Récupération ----------
+// ---------- Récupération des alertes ----------
 
 const parser = new Parser();
 
@@ -94,17 +102,65 @@ async function fetchAlert(feed) {
     const title = clean(item.title);
     if (!link || !title) return [];
     const date = new Date(item.isoDate ?? item.pubDate ?? Date.now());
-    const site = hostOf(link);
     return [{
       id: hash(`${feed.id}|${link}`),
       axe: feed.id,
       title,
       link,
-      site,
+      site: hostOf(link),
       summary: clean(item.content ?? item.contentSnippet ?? item.summary ?? ''),
       date: isNaN(date) ? new Date().toISOString() : date.toISOString(),
     }];
   });
+}
+
+// ---------- Image de l'article (og:image) ----------
+
+/** Lit la valeur d'une balise <meta> (property ou name), quel que soit l'ordre des attributs. */
+function metaContent(html, key) {
+  const re = new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]*>`, 'i');
+  const tag = re.exec(html)?.[0];
+  return tag ? decodeEntities(/content=["']([^"']+)["']/i.exec(tag)?.[1] ?? '').trim() : '';
+}
+
+async function findImage(item) {
+  item.imageChecked = true; // on ne réessaie pas à chaque passage
+  const res = await fetch(item.link, {
+    headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' },
+    redirect: 'follow',
+    signal: AbortSignal.timeout(IMAGE_TIMEOUT),
+  });
+  if (!res.ok || !/html/i.test(res.headers.get('content-type') ?? '')) return false;
+  const head = (await res.text()).slice(0, 400_000); // les balises meta sont dans <head>
+  const img = metaContent(head, 'og:image') || metaContent(head, 'og:image:url') || metaContent(head, 'twitter:image');
+  if (!img) return false;
+  try {
+    const url = new URL(img, res.url || item.link);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    item.image = url.href;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function findImages(items) {
+  const todo = items.filter((it) => !it.imageChecked).slice(0, IMAGE_MAX_PER_RUN);
+  if (!todo.length) return console.log('Images : rien de nouveau.');
+  console.log(`Images : lecture de ${todo.length} pages d'articles…`);
+  let ok = 0;
+  const queue = [...todo];
+  await Promise.all(
+    Array.from({ length: IMAGE_PARALLEL }, async () => {
+      while (queue.length) {
+        const it = queue.shift();
+        try {
+          if (await findImage(it)) ok++;
+        } catch { /* site lent ou bloqué : pas d'image */ }
+      }
+    })
+  );
+  console.log(`Images : ${ok}/${todo.length} trouvées.`);
 }
 
 // ---------- Programme ----------
@@ -130,9 +186,20 @@ if (axes.every((a) => !a.ok)) {
   process.exit(1);
 }
 
-// Fusion avec l'historique (Google ne garde que les derniers résultats dans le flux)
+// Fusion avec l'historique (Google ne garde que les derniers résultats dans le flux).
+// Un article déjà connu garde son image.
 const byId = new Map((previous.items ?? []).map((it) => [it.id, it]));
-for (const r of results) if (r.status === 'fulfilled') for (const it of r.value) byId.set(it.id, it);
+for (const r of results) {
+  if (r.status !== 'fulfilled') continue;
+  for (const it of r.value) {
+    const old = byId.get(it.id);
+    if (old?.imageChecked) {
+      it.imageChecked = true;
+      if (old.image) it.image = old.image;
+    }
+    byId.set(it.id, it);
+  }
+}
 
 const ids = new Set(feeds.map((f) => f.id));
 const limit = Date.now() - MAX_AGE_DAYS * 864e5;
@@ -141,6 +208,8 @@ const items = [...byId.values()]
   .filter((it) => ids.has(it.axe) && new Date(it.date).getTime() >= limit)
   .sort((a, b) => b.date.localeCompare(a.date))
   .filter((it) => (perAxe[it.axe] = (perAxe[it.axe] ?? 0) + 1) <= MAX_PER_AXE);
+
+await findImages(items);
 
 for (const a of axes) a.count = items.filter((it) => it.axe === a.id).length;
 

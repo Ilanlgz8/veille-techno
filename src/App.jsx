@@ -135,7 +135,7 @@ export default function App() {
     const i = ORDER.indexOf(sectionRef.current);
     if (i > 0) go(ORDER[i - 1]);
   }, [go]);
-  useSwipe(mainRef, { onLeft: swipeNext, onRight: swipePrev, ignore: '.tiles, .ticker, .hero, .source-chips, .seg, .filters' });
+  useSwipe(mainRef, { onLeft: swipeNext, onRight: swipePrev, ignore: '.tiles, .ticker, .hero, .source-chips, .seg, .filters, .al-axes, .al-carousel, .al-rail-track' });
 
   // ---------- Données ----------
   const items = data?.items ?? [];
