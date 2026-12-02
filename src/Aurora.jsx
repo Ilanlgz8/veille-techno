@@ -108,9 +108,9 @@ export function Nav({ section, go, counts, favList, lang, setLang, openPalette, 
       </button>
       <SlidingTabs tabs={tabs} active={section} onChange={go} className="nav-tabs" />
       <button className="nav-search" onClick={openPalette} aria-label="Rechercher">
-        <SearchIcon />
-        <span>Rechercher</span>
-        <kbd>/</kbd>
+        <span className="ns-icon"><SearchIcon /></span>
+        <span className="ns-text">Rechercher…</span>
+        <span className="ns-keys"><kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd></span>
       </button>
       <NavMenu
         open={menu}
