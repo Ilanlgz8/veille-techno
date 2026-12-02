@@ -8,6 +8,7 @@
 //
 // Google Alertes ne fournit pas d'image : le script lit la page de chaque nouvel article
 // (une seule fois) pour récupérer son image de partage (og:image).
+// La même info reprise par plusieurs médias n'est gardée qu'une fois (titres comparés).
 //
 // Usage : npm run fetch:alerts
 import Parser from 'rss-parser';
@@ -26,6 +27,16 @@ const FETCH_TIMEOUT = 20_000;
 const IMAGE_MAX_PER_RUN = 200; // pages d'articles lues par passage (le reste au suivant)
 const IMAGE_PARALLEL = 8;
 const IMAGE_TIMEOUT = 8_000;
+
+// Requêtes Google modifiées le 2 déc. 2026 : on repart de zéro pour ces axes (l'ancien historique était trop bruyant).
+// Ne s'applique qu'une fois : au passage suivant, le fichier est plus récent que la date.
+const RESET = {
+  ia: '2026-12-02T14:20:00Z',
+  'developpement-web': '2026-12-02T14:20:00Z',
+  react: '2026-12-02T14:20:00Z',
+  'securite-web': '2026-12-02T14:20:00Z',
+  'nouveautes-informatique': '2026-12-02T14:20:00Z',
+};
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
 
@@ -84,6 +95,38 @@ const hostOf = (link) => {
     return '';
   }
 };
+
+// ---------- Doublons ----------
+
+/**
+ * Clé d'un titre : sans le nom du site à la fin (« … - Le Monde », « … | RTS »), sans accents ni ponctuation.
+ * Deux articles sur la même info reprise par plusieurs médias ont presque toujours la même clé.
+ */
+function titleKey(title) {
+  const base = title.replace(/\s+[-|–—·]\s+[^|–—·]{2,40}$/, ''); // retire « - Source » (même « - Radio-Canada »)
+  return base
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 2)
+    .slice(0, 7)
+    .join(' ');
+}
+
+/** Garde un seul article par info (le plus récent, ou celui qui a une image). */
+function dedupe(items) {
+  const byKey = new Map();
+  for (const it of items) {
+    const words = titleKey(it.title);
+    const key = words.split(' ').length >= 3 ? words : `id:${it.id}`; // titre trop court : pas de regroupement
+    const kept = byKey.get(key);
+    if (!kept) byKey.set(key, it);
+    else if (!kept.image && it.image) byKey.set(key, { ...it, date: kept.date > it.date ? kept.date : it.date });
+  }
+  return [...byKey.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
 
 // ---------- Récupération des alertes ----------
 
@@ -188,7 +231,12 @@ if (axes.every((a) => !a.ok)) {
 
 // Fusion avec l'historique (Google ne garde que les derniers résultats dans le flux).
 // Un article déjà connu garde son image.
-const byId = new Map((previous.items ?? []).map((it) => [it.id, it]));
+const prevDate = previous.generatedAt ?? '';
+const byId = new Map(
+  (previous.items ?? [])
+    .filter((it) => !(RESET[it.axe] && prevDate < RESET[it.axe])) // purge unique après un changement de requête
+    .map((it) => [it.id, it])
+);
 for (const r of results) {
   if (r.status !== 'fulfilled') continue;
   for (const it of r.value) {
@@ -204,9 +252,7 @@ for (const r of results) {
 const ids = new Set(feeds.map((f) => f.id));
 const limit = Date.now() - MAX_AGE_DAYS * 864e5;
 const perAxe = {};
-const items = [...byId.values()]
-  .filter((it) => ids.has(it.axe) && new Date(it.date).getTime() >= limit)
-  .sort((a, b) => b.date.localeCompare(a.date))
+const items = dedupe([...byId.values()].filter((it) => ids.has(it.axe) && new Date(it.date).getTime() >= limit))
   .filter((it) => (perAxe[it.axe] = (perAxe[it.axe] ?? 0) + 1) <= MAX_PER_AXE);
 
 await findImages(items);

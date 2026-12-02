@@ -31,6 +31,10 @@ const AXE_COLORS = {
   football: ['#22c55e', '#14b8a6'],
   automobile: ['#475569', '#0ea5e9'],
 };
+/** Ordre d'affichage des axes : la tech d'abord, les centres d'intérêt perso à la fin. Un axe absent de la liste va à la fin. */
+const AXE_ORDER = ['ia', 'developpement-web', 'react', 'nextjs', 'securite-web', 'nouveautes-informatique', 'composants-pc', 'football', 'automobile'];
+const rank = (id) => (AXE_ORDER.includes(id) ? AXE_ORDER.indexOf(id) : AXE_ORDER.length);
+
 const colorsOf = (axe) => {
   const [from, to] = AXE_COLORS[axe] ?? [ALERTES.from, ALERTES.to];
   return { from, to };
@@ -74,7 +78,7 @@ export function AlertesPage({ now }) {
   }, [searchOpen]);
 
   const items = data?.items ?? [];
-  const axes = data?.axes ?? [];
+  const axes = useMemo(() => [...(data?.axes ?? [])].sort((a, b) => rank(a.id) - rank(b.id)), [data]);
   const nameOf = useMemo(() => Object.fromEntries(axes.map((a) => [a.id, a.name])), [axes]);
   const isRead = useCallback((it) => readSet.has(it.id), [readSet]);
   const markRead = useCallback((id) => setReadIds((ids) => (ids.includes(id) ? ids : [id, ...ids].slice(0, 4000))), [setReadIds]);
