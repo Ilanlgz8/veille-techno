@@ -5,6 +5,7 @@
 //   - « À la une » : un grand article à la fois, qu'on fait défiler (balayage, flèches, ou tout seul)
 //   - puis une rangée par axe, qu'on fait glisser sur le côté, avec « Tout voir »
 //   - un axe choisi (ou une recherche) : une liste courte, 10 articles à la fois
+// Un clic ouvre la vue lecture du site (comme les autres onglets) ; le lien vers le site est en bas de la vue.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { faviconUrl, gradient, normalize, timeAgo, useStoredState } from './lib.js';
 import { ArrowLeft, ArrowRight, CheckIcon, SearchIcon, CloseIcon } from './Icons.jsx';
@@ -43,13 +44,32 @@ const tintOf = (axe) => {
   const c = colorsOf(axe);
   return { '--c': c.from, '--c2': c.to };
 };
+/** Article d'alerte → format de la vue lecture du site (Reader.jsx). */
+function toReader(it, axeName) {
+  const c = colorsOf(it.axe);
+  return {
+    id: `al-${it.id}`,
+    title: it.title,
+    link: it.link,
+    source: it.site,
+    siteUrl: it.site ? `https://${it.site}` : undefined,
+    date: it.date,
+    image: it.image ?? null,
+    summary: it.summary ?? '',
+    content: it.content || it.summary || '',
+    lang: 'fr', // pas de traduction pour les alertes : texte affiché tel quel
+    // couleurs et nom de l'axe, utilisés par les puces, la couverture et le bouton de la vue lecture
+    palette: { label: axeName ?? it.axe, title: axeName ?? it.axe, color: c.to, from: c.from, to: c.to, glow: c.from, icon: 'news' },
+  };
+}
+
 /** Les articles avec image d'abord (plus agréables à l'œil), sans changer l'ordre sinon. */
 const imagesFirst = (list) => [...list.filter((it) => it.image), ...list.filter((it) => !it.image)];
 
 // ======================================================================
 // Page
 // ======================================================================
-export function AlertesPage({ now }) {
+export function AlertesPage({ now, onRead }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [axe, setAxe] = useState('');
@@ -119,7 +139,25 @@ export function AlertesPage({ now }) {
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const card = { now, nameOf, isRead, onOpen: markRead, onToggleRead: toggleRead };
+  // Ordre de lecture (article précédent / suivant dans la vue lecture) = ordre affiché à l'écran
+  const order = useMemo(() => {
+    if (q) return scoped;
+    if (axe) return [...featured, ...scoped.filter((it) => !featuredIds.has(it.id))];
+    const rails = axes.flatMap((a) => imagesFirst(items.filter((it) => it.axe === a.id && !featuredIds.has(it.id))).slice(0, RAIL));
+    return [...featured, ...rails];
+  }, [q, axe, scoped, featured, featuredIds, axes, items]);
+
+  const openArticle = useCallback(
+    (it) => {
+      markRead(it.id);
+      if (!onRead) return window.open(it.link, '_blank', 'noopener');
+      const list = order.some((x) => x.id === it.id) ? order : [it, ...order];
+      onRead(toReader(it, nameOf[it.axe]), list.map((x) => toReader(x, nameOf[x.axe])));
+    },
+    [markRead, onRead, order, nameOf]
+  );
+
+  const card = { now, nameOf, isRead, onOpen: openArticle, onToggleRead: toggleRead };
   const lastUpdate = data?.generatedAt ? timeAgo(data.generatedAt, now) : null;
 
   return (
@@ -269,7 +307,7 @@ function Carousel({ items, now, nameOf, isRead, onOpen }) {
           <article key={it.id} className={`al-slide ${isRead(it) ? 'is-read' : ''}`} style={tintOf(it.axe)} aria-hidden={k !== i}>
             <Thumb item={it} eager={k === 0} big />
             <div className="al-slide-shade" />
-            <a className="al-hit" href={it.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(it.id)} tabIndex={k === i ? 0 : -1} aria-label={`Ouvrir : ${it.title}`} />
+            <button className="al-hit" onClick={() => onOpen(it)} tabIndex={k === i ? 0 : -1} aria-label={`Lire : ${it.title}`} />
             <div className="al-slide-text">
               <div className="al-slide-tags">
                 <span className="al-label">À la une</span>
@@ -337,7 +375,7 @@ function Rail({ axe, list, total, onAll, card }) {
 function Tile({ item, now, isRead, onOpen }) {
   return (
     <article className={`al-tile ${isRead(item) ? 'is-read' : ''}`} style={tintOf(item.axe)}>
-      <a className="al-hit" href={item.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.id)} aria-label={`Ouvrir : ${item.title}`} />
+      <button className="al-hit" onClick={() => onOpen(item)} aria-label={`Lire : ${item.title}`} />
       <Thumb item={item} />
       <h3>{item.title}</h3>
       <div className="al-tile-meta">
@@ -378,7 +416,7 @@ function Row({ item, now, nameOf, isRead, onOpen, onToggleRead }) {
   const read = isRead(item);
   return (
     <article className={`al-row ${read ? 'is-read' : ''}`} style={tintOf(item.axe)}>
-      <a className="al-hit" href={item.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.id)} aria-label={`Ouvrir : ${item.title}`} />
+      <button className="al-hit" onClick={() => onOpen(item)} aria-label={`Lire : ${item.title}`} />
       <Thumb item={item} />
       <div className="al-row-text">
         <span className="al-chip"><i />{nameOf[item.axe] ?? item.axe}</span>

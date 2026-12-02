@@ -39,6 +39,7 @@ export default function App() {
   });
 
   const [openId, setOpenId] = useState(hashId);
+  const [alertItems, setAlertItems] = useState([]); // articles de « Mes alertes » ouverts en lecture
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef(0);
   const openIdRef = useRef(openId);
@@ -181,8 +182,9 @@ export default function App() {
   const allById = useMemo(() => {
     const m = new Map(items.map((it) => [it.id, it]));
     for (const f of favList) if (!m.has(f.id)) m.set(f.id, f);
+    for (const a of alertItems) if (!m.has(a.id)) m.set(a.id, a);
     return m;
-  }, [items, favList]);
+  }, [items, favList, alertItems]);
   const openItem = openId ? allById.get(openId) : null;
 
   const open = useCallback(
@@ -208,7 +210,7 @@ export default function App() {
   }, [showArticle]);
 
   // Précédent / suivant dans la lecture : dans la liste de la page en cours
-  const nav = section === 'home' ? pool : list;
+  const nav = section === 'home' ? pool : section === 'alertes' ? alertItems : list;
   const idx = openItem ? nav.findIndex((it) => it.id === openItem.id) : -1;
   const prev = idx > 0 ? nav[idx - 1] : null;
   const next = idx >= 0 && idx < nav.length - 1 ? nav[idx + 1] : null;
@@ -270,7 +272,15 @@ export default function App() {
         {data && section === 'home' && <HomePage {...ctx} />}
         {data && CATEGORIES[section] && <TopicPage {...ctx} />}
         {data && section === 'favs' && <FavsPage {...ctx} />}
-        {section === 'alertes' && <AlertesPage now={now} />}
+        {section === 'alertes' && (
+          <AlertesPage
+            now={now}
+            onRead={(item, list) => {
+              setAlertItems(list);
+              open(item);
+            }}
+          />
+        )}
       </main>
 
       <Footer go={go} data={data} now={now} />
@@ -282,7 +292,7 @@ export default function App() {
       {openItem && (
         <Reader
           item={openItem}
-          site={siteOf[openItem.sourceId]}
+          site={siteOf[openItem.sourceId] ?? openItem.siteUrl}
           lang={lang}
           setLang={setLang}
           isFav={Boolean(favs[openItem.id])}

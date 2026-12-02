@@ -66,7 +66,8 @@ export const CATEGORIES = {
 export const HOME = { from: '#7c3aed', to: '#06b6d4', glow: '#8b5cf6', bg: ['#6d28d9', '#0891b2', '#db2777'] };
 export const FAVS = { from: '#f59e0b', to: '#ef4444', glow: '#f59e0b', bg: ['#b45309', '#be123c', '#7c3aed'] };
 
-export const catOf = (item) => CATEGORIES[item.category] ?? CATEGORIES.general;
+// item.palette : couleurs et nom fournis par l'article lui-même (onglet « Mes alertes »)
+export const catOf = (item) => CATEGORIES[item.category] ?? item.palette ?? CATEGORIES.general;
 export const gradient = (c, angle = 135) => `linear-gradient(${angle}deg, ${c.from}, ${c.to})`;
 
 export const PERIODS = [
