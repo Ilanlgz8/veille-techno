@@ -1,0 +1,41 @@
+/* ============ Animations communes aux 3 modèles ============ */
+:root { --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --spring: cubic-bezier(0.34, 1.4, 0.5, 1); }
+
+/* Apparition au défilement */
+.reveal { opacity: 0; transform: translateY(26px) scale(0.985); transition: opacity 0.7s var(--ease) var(--d, 0ms), transform 0.7s var(--ease) var(--d, 0ms); }
+.reveal.in { opacity: 1; transform: none; }
+
+/* Effet 3D + reflet qui suit la souris */
+.tilt { transform-style: preserve-3d; will-change: transform; }
+.reveal.in.tilt { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px)); }
+.tilt.tilting { --lift: -5px; transition: transform 0.12s linear, box-shadow 0.3s, border-color 0.3s; }
+.tilt::before {
+  content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.35s;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.16), transparent 42%);
+}
+.tilt.tilting::before { opacity: 1; }
+
+/* Onglets avec indicateur glissant */
+.stabs { position: relative; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.stabs::-webkit-scrollbar { display: none; }
+.stabs button { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; flex: none; padding: 9px 15px; border-radius: 999px; font-weight: 700; font-size: 14px; white-space: nowrap; transition: color 0.35s; }
+.stabs button svg { width: 16px; height: 16px; }
+.stabs button small { font-size: 11.5px; opacity: 0.7; }
+.stabs-ind { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; transition: transform 0.55s var(--spring), width 0.55s var(--spring), background 0.4s; }
+
+/* Morphing carte → lecture (navigateurs compatibles : Chrome, Edge, Safari 18+) */
+.reader-cover { view-transition-name: vt-cover; }
+::view-transition-group(vt-cover) { animation-duration: 0.55s; animation-timing-function: var(--ease); z-index: 60; }
+::view-transition-old(vt-cover), ::view-transition-new(vt-cover) { width: 100%; height: 100%; object-fit: cover; animation-duration: 0.55s; }
+::view-transition-old(root) { animation: 0.28s var(--ease) both vt-out; }
+::view-transition-new(root) { animation: 0.42s var(--ease) both vt-in; }
+@keyframes vt-out { to { opacity: 0; filter: blur(4px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } }
+@supports (view-transition-name: a) {
+  .reader, .reader-backdrop { animation: none; }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+}

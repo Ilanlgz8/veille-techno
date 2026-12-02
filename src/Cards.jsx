@@ -2,6 +2,12 @@ import { useState } from 'react';
 import { catOf, faviconUrl, gradient, texts, timeAgo } from './lib.js';
 import { CheckIcon, StarIcon, TopicIcon } from './Icons.jsx';
 
+/** Variables CSS de couleur du sujet, utilisées pour les halos et bordures. */
+export const tint = (item) => {
+  const c = catOf(item);
+  return { '--c': c.from, '--c2': c.to, '--glow': c.glow };
+};
+
 /** Image de l'article, ou visuel coloré du sujet si l'article n'en a pas. */
 export function Cover({ item, className = '', eager = false }) {
   const [failed, setFailed] = useState(false);
@@ -35,43 +41,31 @@ export function SourceLabel({ item, site }) {
 export function Chip({ item, solid = false }) {
   const cat = catOf(item);
   return (
-    <span
-      className={`chip ${solid ? 'solid' : ''}`}
-      style={solid ? { background: gradient(cat) } : { color: cat.color, background: `color-mix(in srgb, ${cat.color} 12%, transparent)` }}
-    >
+    <span className={`chip ${solid ? 'solid' : ''}`} style={solid ? { background: gradient(cat) } : { color: cat.color }}>
+      {!solid && <i style={{ background: gradient(cat) }} />}
       {cat.label}
     </span>
   );
 }
 
-function Actions({ item, isRead, isFav, onToggleRead, onToggleFav, light = false }) {
+export function Actions({ item, isRead, isFav, onToggleRead, onToggleFav }) {
   return (
-    <div className={`actions ${light ? 'light' : ''}`}>
-      <button
-        className={`act ${isRead ? 'on' : ''}`}
-        onClick={() => onToggleRead(item.id)}
-        title={isRead ? 'Marquer comme non lu' : 'Marquer comme lu'}
-        aria-pressed={isRead}
-      >
+    <div className="actions">
+      <button className={`act ${isRead ? 'on' : ''}`} onClick={() => onToggleRead(item.id)} title={isRead ? 'Marquer comme non lu' : 'Marquer comme lu'} aria-pressed={isRead}>
         <CheckIcon />
       </button>
-      <button
-        className={`act fav ${isFav ? 'on' : ''}`}
-        onClick={() => onToggleFav(item)}
-        title={isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-        aria-pressed={isFav}
-      >
+      <button className={`act fav ${isFav ? 'on' : ''}`} onClick={() => onToggleFav(item)} title={isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'} aria-pressed={isFav}>
         <StarIcon filled={isFav} />
       </button>
     </div>
   );
 }
 
-/** Carte classique : image en haut, texte en dessous. */
-export function Card({ item, site, now, lang, isRead, isFav, isNew, onOpen, onToggleRead, onToggleFav }) {
+/** Carte en verre : image en haut, texte en dessous. */
+export function Card({ item, site, now, lang, isRead, isFav, isNew, onOpen, onToggleRead, onToggleFav, className = '' }) {
   const t = texts(item, lang);
   return (
-    <article className={`card ${isRead ? 'is-read' : ''}`}>
+    <article className={`card reveal tilt ${className} ${isRead ? 'is-read' : ''}`} data-id={item.id} style={tint(item)}>
       <button className="hit" onClick={() => onOpen(item)} aria-label={`Lire : ${t.title}`} />
       <div className="card-media">
         <Cover item={item} />
@@ -94,21 +88,21 @@ export function Card({ item, site, now, lang, isRead, isFav, isNew, onOpen, onTo
 }
 
 /** Grande carte : le titre est posé sur l'image. */
-export function OverlayCard({ item, site, now, lang, isRead, isFav, onOpen, onToggleRead, onToggleFav, big = false, eager = false }) {
+export function Feature({ item, site, now, lang, isRead, isFav, onOpen, onToggleRead, onToggleFav }) {
   const t = texts(item, lang);
   return (
-    <article className={`overlay ${big ? 'big' : ''} ${isRead ? 'is-read' : ''}`}>
+    <article className={`feature reveal tilt ${isRead ? 'is-read' : ''}`} data-id={item.id} style={tint(item)}>
       <button className="hit" onClick={() => onOpen(item)} aria-label={`Lire : ${t.title}`} />
-      <Cover item={item} eager={eager} />
-      <div className="overlay-shade" />
-      <div className="overlay-top">
+      <Cover item={item} />
+      <div className="feature-shade" />
+      <div className="feature-top">
         <Chip item={item} solid />
-        <Actions item={item} isRead={isRead} isFav={isFav} onToggleRead={onToggleRead} onToggleFav={onToggleFav} light />
+        <Actions item={item} isRead={isRead} isFav={isFav} onToggleRead={onToggleRead} onToggleFav={onToggleFav} />
       </div>
-      <div className="overlay-body">
-        <h3 className="overlay-title">{t.title}</h3>
-        {big && t.summary && <p className="overlay-summary">{t.summary}</p>}
-        <div className="overlay-meta">
+      <div className="feature-body">
+        <h3>{t.title}</h3>
+        {t.summary && <p>{t.summary}</p>}
+        <div className="feature-meta">
           <SourceLabel item={item} site={site} />
           <span>·</span>
           <time dateTime={item.date}>{timeAgo(item.date, now)}</time>
@@ -118,16 +112,22 @@ export function OverlayCard({ item, site, now, lang, isRead, isFav, onOpen, onTo
   );
 }
 
-/** Mosaïque "à la une" : 1 grande carte + 4 petites. */
-export function Bento({ items, props }) {
-  if (!items.length) return null;
-  const [first, ...others] = items;
+/** Ligne compacte : vignette + titre. */
+export function Mini({ item, site, now, lang, isRead, onOpen, index }) {
+  const t = texts(item, lang);
   return (
-    <div className="bento">
-      <OverlayCard {...props(first)} big eager />
-      {others.slice(0, 4).map((it) => (
-        <OverlayCard key={it.id} {...props(it)} />
-      ))}
-    </div>
+    <article className={`mini reveal ${isRead ? 'is-read' : ''}`} data-id={item.id} style={tint(item)}>
+      <button className="hit" onClick={() => onOpen(item)} aria-label={`Lire : ${t.title}`} />
+      {index != null && <span className="mini-num">{String(index + 1).padStart(2, '0')}</span>}
+      <Cover item={item} />
+      <div className="mini-text">
+        <h4>{t.title}</h4>
+        <div className="mini-meta">
+          <SourceLabel item={item} site={site} />
+          <span>·</span>
+          <time dateTime={item.date}>{timeAgo(item.date, now)}</time>
+        </div>
+      </div>
+    </article>
   );
 }

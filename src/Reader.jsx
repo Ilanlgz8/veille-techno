@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { catOf, gradient, longDate, texts } from './lib.js';
 import { ArrowLeft, ArrowRight, CloseIcon, ExternalIcon, StarIcon } from './Icons.jsx';
-import { Chip, Cover, SourceLabel } from './Cards.jsx';
+import { Chip, Cover, SourceLabel, tint } from './Cards.jsx';
 
 /** Vue lecture : grande image, texte de l'article et lien vers l'original. */
 export default function Reader({ item, site, lang, setLang, isFav, onToggleFav, onClose, prev, next, onNavigate }) {
@@ -36,7 +36,7 @@ export default function Reader({ item, site, lang, setLang, isFav, onToggleFav, 
 
   return (
     <div className="reader-backdrop" onClick={onClose}>
-      <div className="reader" role="dialog" aria-modal="true" aria-label={t.title} ref={panelRef} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div className="reader" role="dialog" aria-modal="true" aria-label={t.title} ref={panelRef} tabIndex={-1} onClick={(e) => e.stopPropagation()} style={tint(item)}>
         <div className="reader-media">
           <Cover item={item} className="reader-cover" eager />
           <div className="reader-shade" />
