@@ -39,5 +39,6 @@ jobs:
             echo "Aucun changement."
           else
             git commit -m "chore: mise à jour de la veille"
+            git pull --rebase
             git push
           fi
