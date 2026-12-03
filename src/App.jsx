@@ -28,6 +28,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [lang, setLang] = useStoredState('vt:lang', 'fr');
+  const [theme, setTheme] = useStoredState('vt:theme', 'dark'); // 'dark' | 'journal'
   const [readIds, setReadIds] = useStoredState('vt:read', []);
   const [favs, setFavs] = useStoredState('vt:favs', {});
   const [prevVisit] = useState(() => {
@@ -48,7 +49,6 @@ export default function App() {
   const readSet = useMemo(() => new Set(readIds), [readIds]);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', 'dark');
     fetch(DATA_URL, { cache: 'no-cache' })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -62,6 +62,12 @@ export default function App() {
       /* ignore */
     }
   }, []);
+
+  // Thème : sombre ou journal (couleurs du navigateur sur mobile comprises)
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'journal' ? '#f4efe6' : '#05050c');
+  }, [theme]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000);
@@ -136,7 +142,7 @@ export default function App() {
     const i = ORDER.indexOf(sectionRef.current);
     if (i > 0) go(ORDER[i - 1]);
   }, [go]);
-  useSwipe(mainRef, { onLeft: swipeNext, onRight: swipePrev, ignore: '.tiles, .ticker, .hero, .source-chips, .seg, .filters, .al-axes, .al-carousel, .al-rail-track' });
+  useSwipe(mainRef, { onLeft: swipeNext, onRight: swipePrev, ignore: '.tiles, .ticker, .ed-front, .hero, .source-chips, .seg, .filters, .al-axes, .al-carousel, .al-rail-track' });
 
   // ---------- Données ----------
   const items = data?.items ?? [];
@@ -231,6 +237,12 @@ export default function App() {
     [siteOf, now, lang, readSet, favs, prevVisit, open, toggleRead, toggleFav]
   );
 
+  // Ouvrir une alerte depuis l'accueil : même vue lecture que l'onglet « Mes alertes »
+  const onReadAlert = useCallback((item, list) => {
+    setAlertItems(list);
+    open(item);
+  }, [open]);
+
   const withImage = (arr) => [...arr.filter((it) => it.image), ...arr.filter((it) => !it.image)];
 
   useReveal([section, visible, data, sourceId, period, unreadOnly]);
@@ -239,7 +251,7 @@ export default function App() {
 
   const ctx = {
     data, now, pool, list, counts, sources, favList, section, go, sourceId, setSourceId, period, setPeriod,
-    unreadOnly, setUnreadOnly, visible, setVisible, lang, props, withImage, markAllRead,
+    unreadOnly, setUnreadOnly, visible, setVisible, lang, props, withImage, markAllRead, onReadAlert,
   };
 
   return (
@@ -258,6 +270,8 @@ export default function App() {
         setPeriod={setPeriod}
         unreadOnly={unreadOnly}
         setUnreadOnly={setUnreadOnly}
+        theme={theme}
+        setTheme={setTheme}
         openPalette={() => setPaletteOpen(true)}
       />
 

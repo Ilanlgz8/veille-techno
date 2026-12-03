@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { CATEGORIES, FAVS, HOME, PAGE_SIZE, PERIODS, catOf, gradient, greeting, shortTime, texts, timeAgo } from './lib.js';
-import { ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BoltIcon, DownloadIcon, EyeOffIcon, SearchIcon, SlidersIcon, StarIcon, TopicIcon } from './Icons.jsx';
+import { CATEGORIES, FAVS, HOME, PAGE_SIZE, PERIODS, catOf, gradient, shortTime, texts, timeAgo } from './lib.js';
+import { ArrowLeft, ArrowRight, ArrowUp, BoltIcon, DownloadIcon, EyeOffIcon, SearchIcon, SlidersIcon, StarIcon, TopicIcon } from './Icons.jsx';
 import { Card, Chip, Cover, Feature, Mini, SourceLabel, tint } from './Cards.jsx';
 import { Counter, SlidingTabs } from './ui.jsx';
 import { scrollToTop, useInstallPrompt, useScrollLock, useSwipe } from './motion.js';
 import { ALERTES, BellIcon } from './Alertes.jsx';
+import { EditionFront, frontPicks } from './Edition.jsx';
 
 const TOPICS = Object.entries(CATEGORIES);
 export const paletteOf = (section) => CATEGORIES[section] ?? (section === 'favs' ? FAVS : section === 'alertes' ? ALERTES : HOME);
@@ -68,7 +69,7 @@ export function BackToTop() {
 // ======================================================================
 // Navigation : se réduit puis se cache quand on descend, revient quand on remonte
 // ======================================================================
-export function Nav({ section, go, counts, favList, lang, setLang, openPalette, period, setPeriod, unreadOnly, setUnreadOnly }) {
+export function Nav({ section, go, counts, favList, lang, setLang, openPalette, period, setPeriod, unreadOnly, setUnreadOnly, theme, setTheme }) {
   const [mode, setMode] = useState('top'); // top | compact | hidden
   const [menu, setMenu] = useState(false);
 
@@ -123,13 +124,15 @@ export function Nav({ section, go, counts, favList, lang, setLang, openPalette, 
         setPeriod={setPeriod}
         unreadOnly={unreadOnly}
         setUnreadOnly={setUnreadOnly}
+        theme={theme}
+        setTheme={setTheme}
       />
     </header>
   );
 }
 
 /** Menu des réglages : langue, période, non lus, installation. */
-function NavMenu({ open, setOpen, counts, lang, setLang, period, setPeriod, unreadOnly, setUnreadOnly }) {
+function NavMenu({ open, setOpen, counts, lang, setLang, period, setPeriod, unreadOnly, setUnreadOnly, theme, setTheme }) {
   const ref = useRef(null);
   const install = useInstallPrompt();
 
@@ -157,6 +160,12 @@ function NavMenu({ open, setOpen, counts, lang, setLang, period, setPeriod, unre
           <div className="menu-head">
             <strong><Counter value={counts.unread} /></strong>
             <span>articles non lus<br /><small>sur {label}</small></span>
+          </div>
+
+          <p className="menu-label">Apparence</p>
+          <div className="menu-seg">
+            <button className={theme === 'dark' ? 'on' : ''} onClick={() => setTheme('dark')}>Sombre</button>
+            <button className={theme === 'journal' ? 'on' : ''} onClick={() => setTheme('journal')}>Journal</button>
           </div>
 
           <p className="menu-label">Langue des articles</p>
@@ -213,46 +222,15 @@ function Filters({ period, setPeriod, unreadOnly, setUnreadOnly, children }) {
 // Accueil
 // ======================================================================
 export function HomePage(c) {
-  const { data, pool, counts, go, props, withImage, lang, now } = c;
-  const featured = withImage(pool).slice(0, 5);
-  const used = new Set(featured.map((it) => it.id));
+  const { pool, go, props, withImage, lang } = c;
+  const picks = frontPicks(pool, withImage);
+  const used = picks.used;
 
   return (
     <>
-      <section className="intro">
-        <p className="kicker"><span className="live" /> {greeting()} · {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-        <h1 className="mega">
-          L’essentiel de la <span className="mega-grad">tech</span>,<br />en français.
-        </h1>
-        <p className="lead">
-          <strong><Counter value={counts.unread} /></strong> articles non lus · <strong>{data.sources.filter((s) => s.ok).length}</strong> sources · mis à jour {timeAgo(data.generatedAt, now)}
-        </p>
-      </section>
-
-      {featured.length > 0 && <Carousel items={featured} props={props} lang={lang} />}
-
-      <Ticker items={pool.slice(0, 14)} props={props} lang={lang} />
-
-      <section className="block">
-        <BlockHead kicker="Explorer" title="Choisis ton sujet" />
-        <div className="tiles">
-          {TOPICS.map(([id, t], i) => {
-            const items = pool.filter((it) => it.category === id);
-            return (
-              <button key={id} className="tile reveal tilt" style={{ '--c': t.from, '--c2': t.to, '--glow': t.glow, '--d': `${i * 70}ms` }} onClick={() => go(id)}>
-                <span className="tile-bg" />
-                <span className="tile-icon"><TopicIcon name={t.icon} /></span>
-                <span className="tile-count"><Counter value={items.length} /> <small>articles</small></span>
-                <span className="tile-title">{t.title}</span>
-                <span className="tile-heads">
-                  {items.slice(0, 2).map((it) => <span key={it.id}>{texts(it, lang).title}</span>)}
-                </span>
-                <span className="tile-go"><ArrowUpRight /></span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      <EditionFront {...c} picks={picks}>
+        <Ticker items={pool.slice(0, 14)} props={props} lang={lang} />
+      </EditionFront>
 
       <Filters {...c} />
 

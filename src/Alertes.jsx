@@ -68,7 +68,7 @@ const tintOf = (axe) => {
   return { '--c': c.from, '--c2': c.to };
 };
 /** Article d'alerte → format de la vue lecture du site (Reader.jsx). */
-function toReader(it, axeName) {
+export function toReader(it, axeName) {
   const c = colorsOf(it.axe);
   return {
     id: `al-${it.id}`,

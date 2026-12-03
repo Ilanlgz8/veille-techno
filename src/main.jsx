@@ -4,6 +4,7 @@ import App from './App.jsx';
 import 'lenis/dist/lenis.css';
 import './styles.css';
 import './motion.css';
+import './theme-journal.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

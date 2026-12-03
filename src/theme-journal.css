@@ -1,0 +1,113 @@
+/* =====================================================================
+   Thème « Journal » : papier crème, encre noire, titres à empattements.
+   Activé par <html data-theme="journal"> (bouton dans les réglages).
+   Le thème sombre reste celui de styles.css : ici, on ne fait que remplacer.
+   ===================================================================== */
+[data-theme='journal'] {
+  --bg: #f4efe6;
+  --paper: #fbf8f2;
+  --ink: #1b1a17;
+  --ink-2: #3d3a33;
+  --muted: #6b665c;
+  --glass: rgba(251, 248, 242, 0.9);
+  --glass-2: rgba(27, 26, 23, 0.04);
+  --glass-3: rgba(27, 26, 23, 0.08);
+  --line: rgba(27, 26, 23, 0.12);
+  --line-2: rgba(27, 26, 23, 0.24);
+  --display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --accent: #b3261e;
+  color-scheme: light;
+}
+[data-theme='journal'] ::selection { background: rgba(179, 38, 30, 0.2); }
+[data-theme='journal'] :focus-visible { outline-color: var(--accent); }
+
+/* Décor : pas d'aurore ni de lueur sur du papier */
+[data-theme='journal'] .bg::after, [data-theme='journal'] .bg i, [data-theme='journal'] .cursor-glow { display: none; }
+[data-theme='journal'] .progress { box-shadow: none; }
+
+/* Titres en police journal */
+[data-theme='journal'] :is(.block-title, .grid-head h2, .card-title, .mini h4, .feature-body h3, .hero-text h2, .reader-title, .topic-mega, .empty h3, .al-head h1, .al-axe-head h2, .al-slide h2, .al-tile h3, .al-row h3) {
+  font-family: var(--display); letter-spacing: -0.02em;
+}
+
+/* ---------- Navigation ---------- */
+[data-theme='journal'] .nav, [data-theme='journal'] .nav.compact {
+  background: rgba(251, 248, 242, 0.95); box-shadow: 0 18px 40px -30px rgba(27, 26, 23, 0.45);
+}
+[data-theme='journal'] .stabs-hover { background: rgba(27, 26, 23, 0.06); }
+[data-theme='journal'] .nav-tabs .stabs-ind { box-shadow: none; }
+[data-theme='journal'] .nav-search { background: rgba(27, 26, 23, 0.04); box-shadow: inset 0 0 0 1px var(--line); }
+[data-theme='journal'] .nav-search:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+[data-theme='journal'] .ns-keys kbd { background: rgba(27, 26, 23, 0.07); box-shadow: none; }
+[data-theme='journal'] .menu-btn:hover, [data-theme='journal'] .menu-btn.on { color: var(--ink); }
+[data-theme='journal'] .menu { background: var(--paper); box-shadow: 0 30px 60px -24px rgba(27, 26, 23, 0.4); }
+[data-theme='journal'] .menu-head strong { background: none; color: var(--accent); }
+[data-theme='journal'] :is(.menu-seg, .menu-switch) { background: rgba(27, 26, 23, 0.05); }
+[data-theme='journal'] :is(.menu-seg button.on, .seg button.on) { background: var(--ink); color: var(--paper); }
+[data-theme='journal'] .menu-switch.on { color: var(--ink); }
+[data-theme='journal'] .menu-switch i { background: rgba(27, 26, 23, 0.18); }
+
+/* ---------- Pages ---------- */
+[data-theme='journal'] .lead strong { color: var(--ink); }
+[data-theme='journal'] .topic-mega { background-image: linear-gradient(90deg, var(--ink), var(--c), var(--c2), var(--ink)); }
+[data-theme='journal'] .topic-block .block-title { background: linear-gradient(90deg, var(--ink) 10%, var(--c) 70%, var(--c2)); -webkit-background-clip: text; background-clip: text; }
+[data-theme='journal'] :is(.seg, .toggle, .empty, .topic-stats > div, .source-chips button:not(.on), .ticker) { background: var(--paper); }
+[data-theme='journal'] .source-chips button:not(.on):hover { color: var(--ink); }
+[data-theme='journal'] .tick:hover { color: var(--ink); }
+[data-theme='journal'] .cover { background: rgba(27, 26, 23, 0.06); }
+[data-theme='journal'] .chip:not(.solid) { color: var(--ink-2) !important; background: rgba(27, 26, 23, 0.06); }
+[data-theme='journal'] .source img { box-shadow: 0 0 0 1px var(--line); }
+[data-theme='journal'] .act:hover { color: var(--ink); }
+
+[data-theme='journal'] .card { background: var(--paper); box-shadow: 0 1px 0 rgba(27, 26, 23, 0.06), 0 20px 40px -34px rgba(27, 26, 23, 0.5); }
+[data-theme='journal'] .card:hover { box-shadow: 0 26px 50px -30px rgba(27, 26, 23, 0.45); }
+[data-theme='journal'] .mini { background: var(--paper); }
+[data-theme='journal'] .mini.in:hover { background: #fff; }
+[data-theme='journal'] :is(.feature, .hero) { box-shadow: 0 30px 60px -40px rgba(27, 26, 23, 0.6); }
+
+[data-theme='journal'] .footer { background: #ece5d8; }
+[data-theme='journal'] .to-top { background: var(--paper); color: var(--ink); }
+[data-theme='journal'] .to-top:hover { color: #fff; }
+
+/* ---------- Recherche ---------- */
+[data-theme='journal'] .palette-backdrop { background: rgba(27, 26, 23, 0.35); }
+[data-theme='journal'] .palette { background: var(--paper); box-shadow: 0 50px 120px -30px rgba(27, 26, 23, 0.5); }
+[data-theme='journal'] .palette-input input { color: var(--ink); caret-color: var(--accent); }
+[data-theme='journal'] .palette-input input::placeholder { color: var(--muted); }
+[data-theme='journal'] :is(.pi-clear, .pchip, .pe-icon) { background: rgba(27, 26, 23, 0.05); }
+[data-theme='journal'] :is(.pi-clear:hover, .pg-clear:hover, .palette-row.on .palette-go, .palette-empty strong, .palette-title mark) { color: var(--ink); }
+[data-theme='journal'] .pchip:hover { color: #fff; }
+[data-theme='journal'] .palette-row.on { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 14%, transparent), rgba(27, 26, 23, 0.03) 70%); }
+
+/* ---------- Vue lecture ---------- */
+[data-theme='journal'] .reader-backdrop { background: rgba(27, 26, 23, 0.35); }
+[data-theme='journal'] .reader { background: var(--paper); box-shadow: -30px 0 90px -40px rgba(27, 26, 23, 0.5); }
+[data-theme='journal'] .reader-shade { background: linear-gradient(180deg, rgba(5, 5, 12, 0.45), transparent 30%, transparent 55%, var(--paper) 98%); }
+[data-theme='journal'] .reader-text { font-family: Georgia, 'Times New Roman', serif; }
+[data-theme='journal'] .reader-text p:first-child { color: var(--ink); }
+[data-theme='journal'] .reader-next { background: rgba(27, 26, 23, 0.03); }
+[data-theme='journal'] .reader-next:hover { background: rgba(27, 26, 23, 0.06); }
+[data-theme='journal'] .reader-next:hover svg { color: var(--ink); }
+[data-theme='journal'] .link { color: var(--accent); }
+
+/* ---------- Mobile ---------- */
+[data-theme='journal'] .mobile-bar { background: rgba(251, 248, 242, 0.97); box-shadow: 0 20px 50px -24px rgba(27, 26, 23, 0.5); }
+[data-theme='journal'] .mobile-bar button.on { color: var(--ink); }
+[data-theme='journal'] .sheet-backdrop { background: rgba(27, 26, 23, 0.35); }
+[data-theme='journal'] .sheet { background: var(--paper); box-shadow: 0 -30px 60px -30px rgba(27, 26, 23, 0.4); }
+
+/* ---------- Mes alertes ---------- */
+[data-theme='journal'] :is(.al-search, .al-side, .al-axe-head, .al-tile, .al-row) { background: var(--paper); }
+[data-theme='journal'] .al-axe-item:hover { background: rgba(27, 26, 23, 0.05); color: var(--ink); }
+[data-theme='journal'] .al-axe-item.on { color: var(--ink); }
+[data-theme='journal'] .al-axe-badge { color: var(--ink); background: rgba(27, 26, 23, 0.08); }
+[data-theme='journal'] .al-axe-item.on .al-axe-badge { color: #fff; }
+[data-theme='journal'] :is(.al-axe-switch button:hover, .al-rail-arrow:hover) { color: var(--ink); }
+[data-theme='journal'] .al-thumb { background: rgba(27, 26, 23, 0.06); }
+[data-theme='journal'] .al-mobile-axes { background: linear-gradient(120deg, color-mix(in srgb, var(--c) 14%, var(--paper)), var(--paper)); }
+[data-theme='journal'] .al-mobile-axes-cta { color: var(--ink); background: rgba(27, 26, 23, 0.07); }
+[data-theme='journal'] .al-head h1 { background: linear-gradient(120deg, #0e7490, #6d28d9); -webkit-background-clip: text; background-clip: text; }
+[data-theme='journal'] .ticker-label { color: #fff; }
+
+/* Texte posé sur une image (une, grandes cartes, carrousels) : reste blanc */
+[data-theme='journal'] :is(.hero-text, .feature-body, .hero-label, .al-slide-text) { color: #fff; }
